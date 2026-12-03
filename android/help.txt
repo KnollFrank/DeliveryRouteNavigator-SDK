@@ -1,0 +1,26 @@
+git clone --recurse-submodules --shallow-submodules --filter=blob:limit=128k --depth=1 https://github.com/KnollFrank/OpenDeliveryRouteNavigatorBasedOnOrganicMaps.git
+Settings -> Build, Execution, Deployment -> Gradle-Android Compiler -> Command-line Options: -Parm64 -Px86_64
+
+git clone --single-branch --recurse-submodules --shallow-submodules https://github.com/organicmaps/organicmaps.git DeliveryRouteNavigator
+# 1. In den neuen Ordner wechseln
+cd DeliveryRouteNavigator
+
+gh auth login
+
+# 2. Das Original-Remote von 'origin' zu 'upstream' umbenennen
+git remote rename origin upstream
+
+# 3. Dein privates GitHub-Repo als 'origin' hinzufügen
+git remote add origin git@github.com:KnollFrank/DeliveryRouteNavigator.git
+
+# 4. Den Code in dein privates GitHub-Repo hochladen
+git push -u origin master
+
+cd DeliveryRouteNavigator
+git submodule update --init --recursive --depth=1
+
+for commit in $(git log --reverse --oneline master | awk 'NR % 1000 == 0 {print $1}'); do
+  echo "--> Pushe kleine Etappe: $commit ..."
+  git push origin $commit:refs/heads/master
+done
+git push -u origin master
