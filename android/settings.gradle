@@ -29,7 +29,7 @@ dependencyResolutionManagement {
         }
     }
 }
-rootProject.name = 'Delivery Route Navigator'
+rootProject.name = 'Delivery Route Navigator SDK'
 
 include ':app'
 
