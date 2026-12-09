@@ -591,8 +591,29 @@ std::unique_ptr<routing::IRouter> RoutingManager::CreateRouter(VehicleType vehic
 
 routing::DistanceMatrixResult RoutingManager::CalculateRoadDistanceMatrix(std::vector<ms::LatLon> const & stops)
 {
+  if (!m_numMwmIDs)
+  {
+    DistanceMatrixResult result;
+    size_t const n = stops.size();
+    result.m_distancesMeters.assign(n, std::vector<double>(n, 0.0));
+    result.m_durationsSeconds.assign(n, std::vector<double>(n, 0.0));
+    result.m_isComplete = false;
+    result.m_status = RouterResultCode::RouteNotFound;
+    return result;
+  }
+
   RouterType const routerType = m_currentRouterType == RouterType::Count ? RouterType::Vehicle : m_currentRouterType;
   auto router = CreateRouter(routerType);
+  if (!router)
+  {
+    DistanceMatrixResult result;
+    size_t const n = stops.size();
+    result.m_distancesMeters.assign(n, std::vector<double>(n, 0.0));
+    result.m_durationsSeconds.assign(n, std::vector<double>(n, 0.0));
+    result.m_isComplete = false;
+    result.m_status = RouterResultCode::RouteNotFound;
+    return result;
+  }
   return routing::CalculateRoadDistanceMatrix(*router, stops);
 }
 

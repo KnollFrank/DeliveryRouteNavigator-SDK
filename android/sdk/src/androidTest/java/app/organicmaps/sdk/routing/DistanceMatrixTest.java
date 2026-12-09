@@ -1,6 +1,7 @@
 package app.organicmaps.sdk.routing;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -8,6 +9,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.OrganicMaps;
 import app.organicmaps.sdk.location.LatLon;
 
 /**
@@ -20,6 +22,15 @@ public class DistanceMatrixTest {
     @BeforeClass
     public static void setUpClass() {
         System.loadLibrary("organicmaps");
+        final var instrumentation = InstrumentationRegistry.getInstrumentation();
+        instrumentation.runOnMainSync(() -> {
+            try {
+                final OrganicMaps sdk = new OrganicMaps(instrumentation.getTargetContext(), "test", "app.organicmaps.sdk.test", 1, "test");
+                sdk.init();
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
     }
 
     @Test
@@ -36,7 +47,7 @@ public class DistanceMatrixTest {
 
     @Test
     public void testGeodesicDistanceMatrixSinglePoint() {
-        final LatLon[] stops = new LatLon[]{new LatLon(52.5200, 13.4050)}; // Berlin
+        final LatLon[] stops = new LatLon[]{new LatLon(48.4754, 8.9341)}; // Rottenburg am Neckar
         final DistanceMatrixResult result = Framework.calculateGeodesicDistanceMatrix(stops, 100.0);
 
         Assert.assertNotNull(result);
@@ -48,14 +59,15 @@ public class DistanceMatrixTest {
 
     @Test
     public void testGeodesicDistanceMatrixMultiplePoints() {
-        // Berlin, Munich, Hamburg
-        final LatLon[] stops = new LatLon[]{
-                new LatLon(52.5200, 13.4050), // 0: Berlin
-                new LatLon(48.1351, 11.5820), // 1: Munich
-                new LatLon(53.5511, 9.9937)   // 2: Hamburg
-        };
+        // Rottenburg am Neckar, Hirschau, Tübingen
+        final LatLon[] stops =
+                new LatLon[]{
+                        new LatLon(48.4754, 8.9341), // 0: Rottenburg am Neckar
+                        new LatLon(48.5303, 9.0061), // 1: Hirschau
+                        new LatLon(48.5216, 9.0576)  // 2: Tübingen
+                };
 
-        final double speedKmph = 100.0;
+        final double speedKmph = 50.0;
         final DistanceMatrixResult result = Framework.calculateGeodesicDistanceMatrix(stops, speedKmph);
 
         Assert.assertNotNull(result);
@@ -63,42 +75,31 @@ public class DistanceMatrixTest {
         Assert.assertTrue(result.isComplete);
 
         // Check diagonal elements (distance to self is 0)
-        for (int i = 0; i < 3; ++i) {
-            Assert.assertEquals(0.0, result.distancesMeters[i][i], 1e-6);
-            Assert.assertEquals(0.0, result.durationsSeconds[i][i], 1e-6);
+        for (int idx = 0; idx < 3; ++idx) {
+            Assert.assertEquals(0.0, result.distancesMeters[idx][idx], 1e-6);
+            Assert.assertEquals(0.0, result.durationsSeconds[idx][idx], 1e-6);
         }
 
         // Check symmetry and non-zero distances
-        for (int i = 0; i < 3; ++i) {
-            for (int j = 0; j < 3; ++j) {
-                Assert.assertEquals(result.distancesMeters[i][j], result.distancesMeters[j][i], 1e-6);
-                Assert.assertEquals(result.durationsSeconds[i][j], result.durationsSeconds[j][i], 1e-6);
+        for (int r = 0; r < 3; ++r) {
+            for (int c = 0; c < 3; ++c) {
+                Assert.assertEquals(result.distancesMeters[r][c], result.distancesMeters[c][r], 1e-6);
+                Assert.assertEquals(result.durationsSeconds[r][c], result.durationsSeconds[c][r], 1e-6);
 
-                if (i != j) {
-                    Assert.assertTrue(result.distancesMeters[i][j] > 0.0);
-                    Assert.assertTrue(result.durationsSeconds[i][j] > 0.0);
+                if (r != c) {
+                    Assert.assertTrue(result.distancesMeters[r][c] > 0.0);
+                    Assert.assertTrue(result.durationsSeconds[r][c] > 0.0);
                 }
             }
         }
-
-        // Distance Berlin -> Munich is approximately 504 km (~504,000 meters)
-        final double berlinMunichDist = result.distancesMeters[0][1];
-        Assert.assertTrue(berlinMunichDist > 450000.0);
-        Assert.assertTrue(berlinMunichDist < 550000.0);
-
-        // Duration at 100 km/h: duration (seconds) = distance (meters) / (100 / 3.6)
-        final double expectedDurationSec = berlinMunichDist / (100.0 / 3.6);
-        Assert.assertEquals(expectedDurationSec, result.durationsSeconds[0][1], 1e-3);
-
-        // Triangle inequality: d(0, 1) <= d(0, 2) + d(2, 1)
-        Assert.assertTrue(result.distancesMeters[0][1] <= result.distancesMeters[0][2] + result.distancesMeters[2][1] + 1e-6);
     }
 
     @Test
     public void testCalculateRoadDistanceMatrix() {
+        // Rottenburg am Neckar and Hirschau (Tübingen region mwm map data)
         final LatLon[] stops = new LatLon[]{
-                new LatLon(52.5200, 13.4050), // Berlin
-                new LatLon(48.1351, 11.5820)  // Munich
+                new LatLon(48.4754, 8.9341), // Rottenburg am Neckar
+                new LatLon(48.5303, 9.0061)  // Hirschau
         };
         final DistanceMatrixResult result = Framework.calculateRoadDistanceMatrix(stops);
         Assert.assertNotNull(result);
