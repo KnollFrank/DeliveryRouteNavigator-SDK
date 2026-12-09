@@ -97,10 +97,11 @@ public class DistanceMatrixTest {
     @Test
     public void testCalculateRoadDistanceMatrix() {
         // Rottenburg am Neckar and Hirschau (Tübingen region mwm map data)
-        final LatLon[] stops = new LatLon[]{
-                new LatLon(48.4754, 8.9341), // Rottenburg am Neckar
-                new LatLon(48.5303, 9.0061)  // Hirschau
-        };
+        final LatLon[] stops =
+                new LatLon[]{
+                        new LatLon(48.4754, 8.9341), // Rottenburg am Neckar
+                        new LatLon(48.5303, 9.0061)  // Hirschau
+                };
         final DistanceMatrixResult result = Framework.calculateRoadDistanceMatrix(stops);
         Assert.assertNotNull(result);
         Assert.assertEquals(2, result.size());
