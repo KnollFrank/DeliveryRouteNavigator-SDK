@@ -25,7 +25,7 @@ public class DistanceMatrixTest {
     @Test
     public void testGeodesicDistanceMatrixEmpty() {
         final LatLon[] stops = new LatLon[0];
-        final DistanceMatrixResult result = Framework.nativeCalculateGeodesicDistanceMatrix(stops, 100.0);
+        final DistanceMatrixResult result = Framework.calculateGeodesicDistanceMatrix(stops, 100.0);
 
         Assert.assertNotNull(result);
         Assert.assertEquals(0, result.size());
@@ -37,7 +37,7 @@ public class DistanceMatrixTest {
     @Test
     public void testGeodesicDistanceMatrixSinglePoint() {
         final LatLon[] stops = new LatLon[]{new LatLon(52.5200, 13.4050)}; // Berlin
-        final DistanceMatrixResult result = Framework.nativeCalculateGeodesicDistanceMatrix(stops, 100.0);
+        final DistanceMatrixResult result = Framework.calculateGeodesicDistanceMatrix(stops, 100.0);
 
         Assert.assertNotNull(result);
         Assert.assertEquals(1, result.size());
@@ -56,7 +56,7 @@ public class DistanceMatrixTest {
         };
 
         final double speedKmph = 100.0;
-        final DistanceMatrixResult result = Framework.nativeCalculateGeodesicDistanceMatrix(stops, speedKmph);
+        final DistanceMatrixResult result = Framework.calculateGeodesicDistanceMatrix(stops, speedKmph);
 
         Assert.assertNotNull(result);
         Assert.assertEquals(3, result.size());
@@ -100,7 +100,7 @@ public class DistanceMatrixTest {
                 new LatLon(52.5200, 13.4050), // Berlin
                 new LatLon(48.1351, 11.5820)  // Munich
         };
-        final DistanceMatrixResult result = Framework.nativeCalculateRoadDistanceMatrix(stops);
+        final DistanceMatrixResult result = Framework.calculateRoadDistanceMatrix(stops);
         Assert.assertNotNull(result);
         Assert.assertEquals(2, result.size());
     }

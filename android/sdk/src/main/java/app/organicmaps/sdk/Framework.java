@@ -312,6 +312,14 @@ public class Framework
   /// @param[in] maxDistM Max distance between points in meters.
   public static native JunctionInfo[] nativeGetRouteJunctionPoints(double maxDistM);
 
+  @Nullable
+  public static native Object[] nativeCalculateRoadDistanceMatrix(
+      @NonNull double[] lats, @NonNull double[] lons);
+
+  @Nullable
+  public static native Object[] nativeCalculateGeodesicDistanceMatrix(
+      @NonNull double[] lats, @NonNull double[] lons, double speedKmph);
+
   /**
    * Calculates a road network distance matrix (distances in meters, durations in seconds) using .mwm map files.
    * Does NOT perform automatic fallback to geodesic distance.
@@ -321,20 +329,54 @@ public class Framework
    * @return DistanceMatrixResult containing 2D arrays of distances and durations, with isComplete = true if successful.
    */
   @Nullable
-  public static native app.organicmaps.sdk.routing.DistanceMatrixResult nativeCalculateRoadDistanceMatrix(
-      @NonNull LatLon[] stops);
+  public static app.organicmaps.sdk.routing.DistanceMatrixResult calculateRoadDistanceMatrix(
+      @NonNull LatLon[] stops)
+  {
+    final double[] lats = new double[stops.length];
+    final double[] lons = new double[stops.length];
+    for (int i = 0; i < stops.length; i++)
+    {
+      lats[i] = stops[i].lat();
+      lons[i] = stops[i].lon();
+    }
+    final Object[] raw = nativeCalculateRoadDistanceMatrix(lats, lons);
+    if (raw == null || raw.length < 3)
+      return null;
+    return new app.organicmaps.sdk.routing.DistanceMatrixResult(
+        (double[][]) raw[0],
+        (double[][]) raw[1],
+        (Boolean) raw[2]
+    );
+  }
 
   /**
    * Calculates a geodesic (great-circle Earth) distance matrix for a set of stop points.
-   * Can be explicitly called if nativeCalculateRoadDistanceMatrix fails or map data is missing.
+   * Can be explicitly called if calculateRoadDistanceMatrix fails or map data is missing.
    *
    * @param stops Stop points (latitude/longitude coordinates).
    * @param speedKmph Average speed in km/h for duration calculation (e.g. 50.0).
    * @return DistanceMatrixResult containing 2D arrays of distances and durations with isComplete = true.
    */
   @Nullable
-  public static native app.organicmaps.sdk.routing.DistanceMatrixResult nativeCalculateGeodesicDistanceMatrix(
-      @NonNull LatLon[] stops, double speedKmph);
+  public static app.organicmaps.sdk.routing.DistanceMatrixResult calculateGeodesicDistanceMatrix(
+      @NonNull LatLon[] stops, double speedKmph)
+  {
+    final double[] lats = new double[stops.length];
+    final double[] lons = new double[stops.length];
+    for (int i = 0; i < stops.length; i++)
+    {
+      lats[i] = stops[i].lat();
+      lons[i] = stops[i].lon();
+    }
+    final Object[] raw = nativeCalculateGeodesicDistanceMatrix(lats, lons, speedKmph);
+    if (raw == null || raw.length < 3)
+      return null;
+    return new app.organicmaps.sdk.routing.DistanceMatrixResult(
+        (double[][]) raw[0],
+        (double[][]) raw[1],
+        (Boolean) raw[2]
+    );
+  }
 
   /**
    * The elevation profile of the current route. A track preview charts the whole followed track instead, so its
