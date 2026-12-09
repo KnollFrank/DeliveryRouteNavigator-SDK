@@ -6,6 +6,14 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.Size;
 import androidx.annotation.UiThread;
+
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
 import app.organicmaps.sdk.api.ParsedRoutingData;
 import app.organicmaps.sdk.api.ParsedSearchRequest;
 import app.organicmaps.sdk.api.RequestType;
@@ -26,12 +34,6 @@ import app.organicmaps.sdk.settings.SpeedCameraMode;
 import app.organicmaps.sdk.widget.placepage.CoordinatesFormatEntry;
 import app.organicmaps.sdk.widget.placepage.RouteInfo;
 import dalvik.annotation.optimization.FastNative;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
 
 /**
  * Low-level JNI access to the process-wide native framework.
@@ -308,6 +310,32 @@ public class Framework
   @Nullable
   /// @param[in] maxDistM Max distance between points in meters.
   public static native JunctionInfo[] nativeGetRouteJunctionPoints(double maxDistM);
+
+  /**
+   * Calculates a road network distance matrix (distances in meters, durations in seconds) using .mwm map files.
+   * Does NOT perform automatic fallback to geodesic distance.
+   * If routing fails for any pair (e.g. missing .mwm map data), returns a result with isComplete = false.
+   *
+   * @param lats Latitude coordinates of stops.
+   * @param lons Longitude coordinates of stops.
+   * @return DistanceMatrixResult containing 2D arrays of distances and durations, with isComplete = true if successful.
+   */
+  @Nullable
+  public static native app.organicmaps.sdk.routing.DistanceMatrixResult nativeCalculateRoadDistanceMatrix(
+      @NonNull double[] lats, @NonNull double[] lons);
+
+  /**
+   * Calculates a geodesic (great-circle Earth) distance matrix for a set of stop points specified by lats and lons.
+   * Can be explicitly called if nativeCalculateRoadDistanceMatrix fails or map data is missing.
+   *
+   * @param lats Latitude coordinates of stops.
+   * @param lons Longitude coordinates of stops.
+   * @param speedKmph Average speed in km/h for duration calculation (e.g. 50.0).
+   * @return DistanceMatrixResult containing 2D arrays of distances and durations with isComplete = true.
+   */
+  @Nullable
+  public static native app.organicmaps.sdk.routing.DistanceMatrixResult nativeCalculateGeodesicDistanceMatrix(
+      @NonNull double[] lats, @NonNull double[] lons, double speedKmph);
 
   /**
    * The elevation profile of the current route. A track preview charts the whole followed track instead, so its

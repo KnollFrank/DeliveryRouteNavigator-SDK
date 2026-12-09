@@ -1,0 +1,122 @@
+#include "routing/distance_matrix.hpp"
+#include "routing/route.hpp"
+
+#include "geometry/mercator.hpp"
+
+#include "base/assert.hpp"
+
+namespace routing {
+    DistanceMatrixResult CalculateRoadDistanceMatrix(IRouter &router,
+                                                     std::vector<ms::LatLon> const &stops,
+                                                     RouterDelegate const &delegate) {
+        DistanceMatrixResult result;
+        size_t const n = stops.size();
+        result.m_distancesMeters.assign(n, std::vector<double>(n, 0.0));
+        result.m_durationsSeconds.assign(n, std::vector<double>(n, 0.0));
+
+        if (n == 0) {
+            result.m_isComplete = true;
+            result.m_status = RouterResultCode::NoError;
+            return result;
+        }
+
+        for (size_t i = 0; i < n; ++i) {
+            for (size_t j = 0; j < n; ++j) {
+                if (i == j)
+                    continue;
+
+                if (delegate.IsCancelled()) {
+                    result.m_isComplete = false;
+                    result.m_status = RouterResultCode::Cancelled;
+                    return result;
+                }
+
+                Checkpoints const checkpoints(mercator::FromLatLon(stops[i]),
+                                              mercator::FromLatLon(stops[j]));
+                RoutesResult routesResult(router.GetName(), 0);
+
+                RouterResultCode const code = router.CalculateRoute(
+                        checkpoints, m2::PointD::Zero() /* startDirection */, false /* adjust */,
+                        false /* needAlternatives */, delegate, routesResult);
+
+                if (code == RouterResultCode::NoError && routesResult.IsValid()) {
+                    Route const activeRoute(routesResult.GetActive());
+                    result.m_distancesMeters[i][j] = activeRoute.GetTotalDistanceMeters();
+                    result.m_durationsSeconds[i][j] = activeRoute.GetTotalTimeSec();
+                } else {
+                    // Pair routing failed. Do not fallback to geodesic automatically.
+                    result.m_isComplete = false;
+                    result.m_status = (code != RouterResultCode::NoError) ? code
+                                                                          : RouterResultCode::RouteNotFound;
+                    return result;
+                }
+            }
+        }
+
+        result.m_isComplete = true;
+        result.m_status = RouterResultCode::NoError;
+        return result;
+    }
+
+    DistanceMatrixResult
+    CalculateGeodesicDistanceMatrix(std::vector<ms::LatLon> const &stops, double speedKmph) {
+        DistanceMatrixResult result;
+        size_t const n = stops.size();
+        result.m_distancesMeters.assign(n, std::vector<double>(n, 0.0));
+        result.m_durationsSeconds.assign(n, std::vector<double>(n, 0.0));
+        result.m_isComplete = true;
+        result.m_status = RouterResultCode::NoError;
+
+        double const speedMps = speedKmph > 0.0 ? (speedKmph / 3.6) : 0.0;
+
+        for (size_t i = 0; i < n; ++i) {
+            for (size_t j = i + 1; j < n; ++j) {
+                double const distM = ms::DistanceOnEarth(stops[i], stops[j]);
+                double const durS = speedMps > 0.0 ? (distM / speedMps) : 0.0;
+
+                result.m_distancesMeters[i][j] = distM;
+                result.m_distancesMeters[j][i] = distM;
+
+                result.m_durationsSeconds[i][j] = durS;
+                result.m_durationsSeconds[j][i] = durS;
+            }
+        }
+
+        return result;
+    }
+
+    DistanceMatrixResult
+    CalculateGeodesicDistanceMatrix(std::vector<m2::PointD> const &stops, double speedKmph) {
+        std::vector<ms::LatLon> latLons;
+        latLons.reserve(stops.size());
+        for (auto const &pt: stops)
+            latLons.push_back(mercator::ToLatLon(pt));
+
+        return CalculateGeodesicDistanceMatrix(latLons, speedKmph);
+    }
+
+    DistanceMatrixResult CalculateDistanceMatrix(std::vector<ms::LatLon> const &stops,
+                                                 PairDistanceCalculator const &calcFn) {
+        ASSERT(calcFn, ("Distance calculator function must be valid"));
+
+        DistanceMatrixResult result;
+        size_t const n = stops.size();
+        result.m_distancesMeters.assign(n, std::vector<double>(n, 0.0));
+        result.m_durationsSeconds.assign(n, std::vector<double>(n, 0.0));
+        result.m_isComplete = true;
+        result.m_status = RouterResultCode::NoError;
+
+        for (size_t i = 0; i < n; ++i) {
+            for (size_t j = 0; j < n; ++j) {
+                if (i == j)
+                    continue;
+
+                auto const [distM, durS] = calcFn(stops[i], stops[j]);
+                result.m_distancesMeters[i][j] = distM;
+                result.m_durationsSeconds[i][j] = durS;
+            }
+        }
+
+        return result;
+    }
+}  // namespace routing

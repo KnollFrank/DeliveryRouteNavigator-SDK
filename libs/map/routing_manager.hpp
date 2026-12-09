@@ -9,6 +9,7 @@
 #include "map/transit/transit_display.hpp"
 #include "map/transit/transit_reader.hpp"
 
+#include "routing/distance_matrix.hpp"
 #include "routing/following_info.hpp"
 #include "routing/route.hpp"
 #include "routing/router.hpp"
@@ -278,6 +279,10 @@ public:
   std::string GetTurnNotificationsLocale() const { return m_routingSession.GetTurnNotificationsLocale(); }
   // @return polyline of the route.
   m2::PolylineD const & GetRoutePolyline() const { return m_routingSession.GetRoute()->GetPoly(); }
+
+  std::unique_ptr<routing::IRouter> CreateRouter(routing::RouterType type);
+  std::unique_ptr<routing::IRouter> CreateRouter(routing::VehicleType vehicleType);
+  routing::DistanceMatrixResult CalculateRoadDistanceMatrix(std::vector<ms::LatLon> const & stops);
   // @return generated turns on the route.
   std::vector<routing::turns::TurnItem> GetTurnsOnRouteForTests() const
   {

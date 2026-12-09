@@ -564,19 +564,47 @@ void RoutingManager::Init(std::shared_ptr<routing::NumMwmIds> ptr)
   SetRouterImpl(GetLastUsedRouter());
 }
 
+std::unique_ptr<routing::IRouter> RoutingManager::CreateRouter(RouterType type)
+{
+  if (type == RouterType::Ruler)
+    return std::make_unique<routing::RulerRouter>();
+
+  VehicleType const vehicleType = RoutingOptions::GetVehicleType(type).value_or(VehicleType::Transit);
+  return CreateRouter(vehicleType);
+}
+
+std::unique_ptr<routing::IRouter> RoutingManager::CreateRouter(VehicleType vehicleType)
+{
+  bool const loadAltitudes = vehicleType != VehicleType::Car;
+  auto & dataSource = m_callbacks.m_dataSourceGetter();
+
+  auto const countryFileGetter = [this](m2::PointD const & p)
+  { return m_callbacks.m_countryInfoGetter().GetRegionCountryId(p); };
+
+  auto const getMwmRectByName = [this](std::string const & countryId)
+  { return m_callbacks.m_countryInfoGetter().GetLimitRectForLeaf(countryId); };
+
+  return std::make_unique<routing::IndexRouter>(vehicleType, loadAltitudes, m_callbacks.m_countryParentNameGetterFn,
+                                                 countryFileGetter, getMwmRectByName, m_numMwmIDs, m_numMwmTree,
+                                                 m_routingSession, dataSource);
+}
+
+routing::DistanceMatrixResult RoutingManager::CalculateRoadDistanceMatrix(std::vector<ms::LatLon> const & stops)
+{
+  RouterType const routerType = m_currentRouterType == RouterType::Count ? RouterType::Vehicle : m_currentRouterType;
+  auto router = CreateRouter(routerType);
+  return routing::CalculateRoadDistanceMatrix(*router, stops);
+}
+
 void RoutingManager::SetRouterImpl(RouterType type)
 {
   // Ruler has no road profile and uses Transit session settings.
   VehicleType const vehicleType = RoutingOptions::GetVehicleType(type).value_or(VehicleType::Transit);
 
-  bool const loadAltitudes = vehicleType != VehicleType::Car;
-
-  std::unique_ptr<IRouter> router;
+  std::unique_ptr<IRouter> router = CreateRouter(type);
   std::unique_ptr<AbsentRegionsFinder> absentFinder;
 
-  if (type == RouterType::Ruler)
-    router = std::make_unique<RulerRouter>();
-  else
+  if (type != RouterType::Ruler)
   {
     auto & dataSource = m_callbacks.m_dataSourceGetter();
 
@@ -598,12 +626,6 @@ void RoutingManager::SetRouterImpl(RouterType type)
       return mwmId.IsAlive();
     };
 
-    auto const getMwmRectByName = [this](std::string const & countryId)
-    { return m_callbacks.m_countryInfoGetter().GetLimitRectForLeaf(countryId); };
-
-    router = std::make_unique<IndexRouter>(vehicleType, loadAltitudes, m_callbacks.m_countryParentNameGetterFn,
-                                           countryFileGetter, getMwmRectByName, m_numMwmIDs, m_numMwmTree,
-                                           m_routingSession, dataSource);
     absentFinder = std::make_unique<AbsentRegionsFinder>(countryFileGetter, localFileChecker, m_numMwmIDs, dataSource);
   }
 

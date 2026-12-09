@@ -6,6 +6,7 @@
 #include "app/organicmaps/sdk/opengl/androidoglcontextfactory.hpp"
 #include "app/organicmaps/sdk/platform/AndroidPlatform.hpp"
 #include "app/organicmaps/sdk/routing/RoutingJni.hpp"
+#include "routing/distance_matrix.hpp"
 #include "app/organicmaps/sdk/util/Distance.hpp"
 #include "app/organicmaps/sdk/util/NetworkPolicy.hpp"
 #include "app/organicmaps/sdk/vulkan/android_vulkan_context_factory.hpp"
@@ -1405,6 +1406,121 @@ JNIEXPORT jobjectArray Java_app_organicmaps_sdk_Framework_nativeGetRouteJunction
   }
 
   return routing_jni::CreateJunctionInfoArray(env, result);
+}
+
+JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeCalculateRoadDistanceMatrix(
+    JNIEnv * env, jclass clazz, jdoubleArray jLats, jdoubleArray jLons)
+{
+  if (!jLats || !jLons)
+    return nullptr;
+
+  jsize const latLen = env->GetArrayLength(jLats);
+  jsize const lonLen = env->GetArrayLength(jLons);
+  if (latLen != lonLen || latLen == 0)
+    return nullptr;
+
+  std::vector<jdouble> lats(latLen);
+  std::vector<jdouble> lons(lonLen);
+  env->GetDoubleArrayRegion(jLats, 0, latLen, lats.data());
+  env->GetDoubleArrayRegion(jLons, 0, lonLen, lons.data());
+
+  std::vector<ms::LatLon> stops;
+  stops.reserve(latLen);
+  for (jsize i = 0; i < latLen; ++i)
+    stops.emplace_back(lats[i], lons[i]);
+
+  auto & rm = frm()->GetRoutingManager();
+  auto const result = rm.CalculateRoadDistanceMatrix(stops);
+
+  jclass const doubleArrayClass = env->FindClass("[D");
+  if (!doubleArrayClass)
+    return nullptr;
+
+  jobjectArray jDistMatrix = env->NewObjectArray(latLen, doubleArrayClass, nullptr);
+  jobjectArray jDurMatrix = env->NewObjectArray(latLen, doubleArrayClass, nullptr);
+
+  if (!jDistMatrix || !jDurMatrix)
+    return nullptr;
+
+  for (jsize i = 0; i < latLen; ++i)
+  {
+    jdoubleArray jDistRow = env->NewDoubleArray(latLen);
+    jdoubleArray jDurRow = env->NewDoubleArray(latLen);
+
+    if (!jDistRow || !jDurRow)
+      return nullptr;
+
+    env->SetDoubleArrayRegion(jDistRow, 0, latLen, result.m_distancesMeters[i].data());
+    env->SetDoubleArrayRegion(jDurRow, 0, latLen, result.m_durationsSeconds[i].data());
+
+    env->SetObjectArrayElement(jDistMatrix, i, jDistRow);
+    env->SetObjectArrayElement(jDurMatrix, i, jDurRow);
+
+    env->DeleteLocalRef(jDistRow);
+    env->DeleteLocalRef(jDurRow);
+  }
+
+  static jclass const resultClass = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/routing/DistanceMatrixResult");
+  static jmethodID const ctor = jni::GetMethodID(env, resultClass, "<init>", "([[D[[DZ)V");
+
+  return env->NewObject(resultClass, ctor, jDistMatrix, jDurMatrix, static_cast<jboolean>(result.m_isComplete));
+}
+
+JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeCalculateGeodesicDistanceMatrix(
+    JNIEnv * env, jclass clazz, jdoubleArray jLats, jdoubleArray jLons, jdouble speedKmph)
+{
+  if (!jLats || !jLons)
+    return nullptr;
+
+  jsize const latLen = env->GetArrayLength(jLats);
+  jsize const lonLen = env->GetArrayLength(jLons);
+  if (latLen != lonLen || latLen == 0)
+    return nullptr;
+
+  std::vector<jdouble> lats(latLen);
+  std::vector<jdouble> lons(lonLen);
+  env->GetDoubleArrayRegion(jLats, 0, latLen, lats.data());
+  env->GetDoubleArrayRegion(jLons, 0, lonLen, lons.data());
+
+  std::vector<ms::LatLon> stops;
+  stops.reserve(latLen);
+  for (jsize i = 0; i < latLen; ++i)
+    stops.emplace_back(lats[i], lons[i]);
+
+  auto const result = routing::CalculateGeodesicDistanceMatrix(stops, speedKmph);
+
+  jclass const doubleArrayClass = env->FindClass("[D");
+  if (!doubleArrayClass)
+    return nullptr;
+
+  jobjectArray jDistMatrix = env->NewObjectArray(latLen, doubleArrayClass, nullptr);
+  jobjectArray jDurMatrix = env->NewObjectArray(latLen, doubleArrayClass, nullptr);
+
+  if (!jDistMatrix || !jDurMatrix)
+    return nullptr;
+
+  for (jsize i = 0; i < latLen; ++i)
+  {
+    jdoubleArray jDistRow = env->NewDoubleArray(latLen);
+    jdoubleArray jDurRow = env->NewDoubleArray(latLen);
+
+    if (!jDistRow || !jDurRow)
+      return nullptr;
+
+    env->SetDoubleArrayRegion(jDistRow, 0, latLen, result.m_distancesMeters[i].data());
+    env->SetDoubleArrayRegion(jDurRow, 0, latLen, result.m_durationsSeconds[i].data());
+
+    env->SetObjectArrayElement(jDistMatrix, i, jDistRow);
+    env->SetObjectArrayElement(jDurMatrix, i, jDurRow);
+
+    env->DeleteLocalRef(jDistRow);
+    env->DeleteLocalRef(jDurRow);
+  }
+
+  static jclass const resultClass = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/routing/DistanceMatrixResult");
+  static jmethodID const ctor = jni::GetMethodID(env, resultClass, "<init>", "([[D[[DZ)V");
+
+  return env->NewObject(resultClass, ctor, jDistMatrix, jDurMatrix, static_cast<jboolean>(result.m_isComplete));
 }
 
 JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeGetRouteAltitudeData(JNIEnv * env, jclass)

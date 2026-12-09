@@ -48,6 +48,8 @@ set(SRC
   directions_engine.hpp
   directions_engine_helpers.cpp
   directions_engine_helpers.hpp
+  distance_matrix.cpp
+  distance_matrix.hpp
   dummy_world_graph.hpp
   edge_estimator.cpp
   edge_estimator.hpp
