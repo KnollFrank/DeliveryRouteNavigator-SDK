@@ -1408,26 +1408,51 @@ JNIEXPORT jobjectArray Java_app_organicmaps_sdk_Framework_nativeGetRouteJunction
   return routing_jni::CreateJunctionInfoArray(env, result);
 }
 
-JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeCalculateRoadDistanceMatrix(
-    JNIEnv * env, jclass clazz, jdoubleArray jLats, jdoubleArray jLons)
+namespace
 {
-  if (!jLats || !jLons)
-    return nullptr;
+std::vector<ms::LatLon> ToStopsVector(JNIEnv * env, jobjectArray jStops)
+{
+  if (!jStops)
+    return {};
 
-  jsize const latLen = env->GetArrayLength(jLats);
-  jsize const lonLen = env->GetArrayLength(jLons);
-  if (latLen != lonLen || latLen == 0)
-    return nullptr;
+  jsize const stopLen = env->GetArrayLength(jStops);
+  if (stopLen == 0)
+    return {};
 
-  std::vector<jdouble> lats(latLen);
-  std::vector<jdouble> lons(lonLen);
-  env->GetDoubleArrayRegion(jLats, 0, latLen, lats.data());
-  env->GetDoubleArrayRegion(jLons, 0, lonLen, lons.data());
+  static jclass const latLonClass = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/location/LatLon");
+  static jfieldID const latField = env->GetFieldID(latLonClass, "lat", "D");
+  static jfieldID const lonField = env->GetFieldID(latLonClass, "lon", "D");
 
   std::vector<ms::LatLon> stops;
-  stops.reserve(latLen);
-  for (jsize i = 0; i < latLen; ++i)
-    stops.emplace_back(lats[i], lons[i]);
+  stops.reserve(stopLen);
+  for (jsize i = 0; i < stopLen; ++i)
+  {
+    jobject jStop = env->GetObjectArrayElement(jStops, i);
+    if (!jStop)
+    {
+      stops.emplace_back(ms::LatLon::Invalid());
+    }
+    else
+    {
+      jdouble const lat = env->GetDoubleField(jStop, latField);
+      jdouble const lon = env->GetDoubleField(jStop, lonField);
+      stops.emplace_back(lat, lon);
+      env->DeleteLocalRef(jStop);
+    }
+  }
+
+  return stops;
+}
+}  // namespace
+
+JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeCalculateRoadDistanceMatrix(
+    JNIEnv * env, jclass clazz, jobjectArray jStops)
+{
+  if (!jStops)
+    return nullptr;
+
+  auto const stops = ToStopsVector(env, jStops);
+  jsize const stopLen = env->GetArrayLength(jStops);
 
   auto & rm = frm()->GetRoutingManager();
   auto const result = rm.CalculateRoadDistanceMatrix(stops);
@@ -1436,22 +1461,22 @@ JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeCalculateRoadDistance
   if (!doubleArrayClass)
     return nullptr;
 
-  jobjectArray jDistMatrix = env->NewObjectArray(latLen, doubleArrayClass, nullptr);
-  jobjectArray jDurMatrix = env->NewObjectArray(latLen, doubleArrayClass, nullptr);
+  jobjectArray jDistMatrix = env->NewObjectArray(stopLen, doubleArrayClass, nullptr);
+  jobjectArray jDurMatrix = env->NewObjectArray(stopLen, doubleArrayClass, nullptr);
 
   if (!jDistMatrix || !jDurMatrix)
     return nullptr;
 
-  for (jsize i = 0; i < latLen; ++i)
+  for (jsize i = 0; i < stopLen; ++i)
   {
-    jdoubleArray jDistRow = env->NewDoubleArray(latLen);
-    jdoubleArray jDurRow = env->NewDoubleArray(latLen);
+    jdoubleArray jDistRow = env->NewDoubleArray(stopLen);
+    jdoubleArray jDurRow = env->NewDoubleArray(stopLen);
 
     if (!jDistRow || !jDurRow)
       return nullptr;
 
-    env->SetDoubleArrayRegion(jDistRow, 0, latLen, result.m_distancesMeters[i].data());
-    env->SetDoubleArrayRegion(jDurRow, 0, latLen, result.m_durationsSeconds[i].data());
+    env->SetDoubleArrayRegion(jDistRow, 0, stopLen, result.m_distancesMeters[i].data());
+    env->SetDoubleArrayRegion(jDurRow, 0, stopLen, result.m_durationsSeconds[i].data());
 
     env->SetObjectArrayElement(jDistMatrix, i, jDistRow);
     env->SetObjectArrayElement(jDurMatrix, i, jDurRow);
@@ -1467,25 +1492,13 @@ JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeCalculateRoadDistance
 }
 
 JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeCalculateGeodesicDistanceMatrix(
-    JNIEnv * env, jclass clazz, jdoubleArray jLats, jdoubleArray jLons, jdouble speedKmph)
+    JNIEnv * env, jclass clazz, jobjectArray jStops, jdouble speedKmph)
 {
-  if (!jLats || !jLons)
+  if (!jStops)
     return nullptr;
 
-  jsize const latLen = env->GetArrayLength(jLats);
-  jsize const lonLen = env->GetArrayLength(jLons);
-  if (latLen != lonLen || latLen == 0)
-    return nullptr;
-
-  std::vector<jdouble> lats(latLen);
-  std::vector<jdouble> lons(lonLen);
-  env->GetDoubleArrayRegion(jLats, 0, latLen, lats.data());
-  env->GetDoubleArrayRegion(jLons, 0, lonLen, lons.data());
-
-  std::vector<ms::LatLon> stops;
-  stops.reserve(latLen);
-  for (jsize i = 0; i < latLen; ++i)
-    stops.emplace_back(lats[i], lons[i]);
+  auto const stops = ToStopsVector(env, jStops);
+  jsize const stopLen = env->GetArrayLength(jStops);
 
   auto const result = routing::CalculateGeodesicDistanceMatrix(stops, speedKmph);
 
@@ -1493,22 +1506,22 @@ JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeCalculateGeodesicDist
   if (!doubleArrayClass)
     return nullptr;
 
-  jobjectArray jDistMatrix = env->NewObjectArray(latLen, doubleArrayClass, nullptr);
-  jobjectArray jDurMatrix = env->NewObjectArray(latLen, doubleArrayClass, nullptr);
+  jobjectArray jDistMatrix = env->NewObjectArray(stopLen, doubleArrayClass, nullptr);
+  jobjectArray jDurMatrix = env->NewObjectArray(stopLen, doubleArrayClass, nullptr);
 
   if (!jDistMatrix || !jDurMatrix)
     return nullptr;
 
-  for (jsize i = 0; i < latLen; ++i)
+  for (jsize i = 0; i < stopLen; ++i)
   {
-    jdoubleArray jDistRow = env->NewDoubleArray(latLen);
-    jdoubleArray jDurRow = env->NewDoubleArray(latLen);
+    jdoubleArray jDistRow = env->NewDoubleArray(stopLen);
+    jdoubleArray jDurRow = env->NewDoubleArray(stopLen);
 
     if (!jDistRow || !jDurRow)
       return nullptr;
 
-    env->SetDoubleArrayRegion(jDistRow, 0, latLen, result.m_distancesMeters[i].data());
-    env->SetDoubleArrayRegion(jDurRow, 0, latLen, result.m_durationsSeconds[i].data());
+    env->SetDoubleArrayRegion(jDistRow, 0, stopLen, result.m_distancesMeters[i].data());
+    env->SetDoubleArrayRegion(jDurRow, 0, stopLen, result.m_durationsSeconds[i].data());
 
     env->SetObjectArrayElement(jDistMatrix, i, jDistRow);
     env->SetObjectArrayElement(jDurMatrix, i, jDurRow);

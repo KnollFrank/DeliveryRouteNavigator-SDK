@@ -19,6 +19,7 @@ import app.organicmaps.sdk.api.ParsedSearchRequest;
 import app.organicmaps.sdk.api.RequestType;
 import app.organicmaps.sdk.bookmarks.data.DistanceAndAzimut;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
+import app.organicmaps.sdk.location.LatLon;
 import app.organicmaps.sdk.products.ProductsConfig;
 import app.organicmaps.sdk.routing.FollowTrackResult;
 import app.organicmaps.sdk.routing.FollowedTrackInfo;
@@ -316,26 +317,24 @@ public class Framework
    * Does NOT perform automatic fallback to geodesic distance.
    * If routing fails for any pair (e.g. missing .mwm map data), returns a result with isComplete = false.
    *
-   * @param lats Latitude coordinates of stops.
-   * @param lons Longitude coordinates of stops.
+   * @param stops Stop points (latitude/longitude coordinates).
    * @return DistanceMatrixResult containing 2D arrays of distances and durations, with isComplete = true if successful.
    */
   @Nullable
   public static native app.organicmaps.sdk.routing.DistanceMatrixResult nativeCalculateRoadDistanceMatrix(
-      @NonNull double[] lats, @NonNull double[] lons);
+      @NonNull LatLon[] stops);
 
   /**
-   * Calculates a geodesic (great-circle Earth) distance matrix for a set of stop points specified by lats and lons.
+   * Calculates a geodesic (great-circle Earth) distance matrix for a set of stop points.
    * Can be explicitly called if nativeCalculateRoadDistanceMatrix fails or map data is missing.
    *
-   * @param lats Latitude coordinates of stops.
-   * @param lons Longitude coordinates of stops.
+   * @param stops Stop points (latitude/longitude coordinates).
    * @param speedKmph Average speed in km/h for duration calculation (e.g. 50.0).
    * @return DistanceMatrixResult containing 2D arrays of distances and durations with isComplete = true.
    */
   @Nullable
   public static native app.organicmaps.sdk.routing.DistanceMatrixResult nativeCalculateGeodesicDistanceMatrix(
-      @NonNull double[] lats, @NonNull double[] lons, double speedKmph);
+      @NonNull LatLon[] stops, double speedKmph);
 
   /**
    * The elevation profile of the current route. A track preview charts the whole followed track instead, so its
