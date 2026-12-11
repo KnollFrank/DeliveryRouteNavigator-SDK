@@ -24,3 +24,28 @@ for commit in $(git log --reverse --oneline master | awk 'NR % 1000 == 0 {print 
   git push origin $commit:refs/heads/master
 done
 git push -u origin master
+
+Stückweise auschecken:
+======================
+git clone --depth=1 https://github.com/KnollFrank/DeliveryRouteNavigator-SDK.git
+cd DeliveryRouteNavigator-SDK
+
+step=1
+while [ "$(git rev-parse --is-shallow-repository)" = "true" ]; do
+  echo "--> Vertiefe Historie (Etappe $step, +1000 Commits)..."
+  git fetch --deepen=1000 || break
+  step=$((step + 1))
+done
+
+Dann die Submodule:
+git submodule update --init --recursive --depth=1
+git submodule foreach --recursive '
+  step=1
+  while [ "$(git rev-parse --is-shallow-repository)" = "true" ]; do
+    echo "--> Submodul $name: Etappe $step"
+    git fetch --deepen=1000 || break
+    step=$((step + 1))
+  done
+'
+git submodule update --recursive
+
