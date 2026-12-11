@@ -32,20 +32,33 @@ cd DeliveryRouteNavigator-SDK
 
 step=1
 while [ "$(git rev-parse --is-shallow-repository)" = "true" ]; do
-  echo "--> Vertiefe Historie (Etappe $step, +1000 Commits)..."
-  git fetch --deepen=1000 || break
+  echo "--> Vertiefe alle Branches (Etappe $step, +1000 Commits)..."
+  git fetch --deepen=1000 origin '+refs/heads/*:refs/remotes/origin/*' || break
   step=$((step + 1))
+done
+
+Lokale Branches für alle Remote-Branches anlegen:
+git branch -r | grep -v -- '->' | while read -r remote_branch; do
+  local_branch="${remote_branch#origin/}"
+  git show-ref --verify --quiet "refs/heads/$local_branch" || \
+    git branch --track "$local_branch" "$remote_branch"
 done
 
 Dann die Submodule:
 git submodule update --init --recursive --depth=1
+
 git submodule foreach --recursive '
   step=1
   while [ "$(git rev-parse --is-shallow-repository)" = "true" ]; do
     echo "--> Submodul $name: Etappe $step"
-    git fetch --deepen=1000 || break
+    git fetch --deepen=1000 origin "+refs/heads/*:refs/remotes/origin/*" || break
     step=$((step + 1))
   done
+  git branch -r | grep -v -- "->" | while read -r remote_branch; do
+    local_branch="${remote_branch#origin/}"
+    git show-ref --verify --quiet "refs/heads/$local_branch" || \
+      git branch --track "$local_branch" "$remote_branch"
+  done
 '
-git submodule update --recursive
 
+git submodule update --recursive
