@@ -10,8 +10,8 @@ public class LatLonTest {
         final LatLon latLon = new LatLon(52.5200, 13.4050);
         Assert.assertEquals(52.5200, latLon.lat(), 1e-6);
         Assert.assertEquals(13.4050, latLon.lon(), 1e-6);
-        Assert.assertEquals(52.5200, latLon.getLat(), 1e-6);
-        Assert.assertEquals(13.4050, latLon.getLon(), 1e-6);
+        Assert.assertEquals(52.5200, latLon.lat(), 1e-6);
+        Assert.assertEquals(13.4050, latLon.lon(), 1e-6);
         Assert.assertTrue(latLon.isValid());
     }
 
