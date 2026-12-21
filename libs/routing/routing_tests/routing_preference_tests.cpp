@@ -219,22 +219,25 @@ UNIT_TEST(Routing_UsesAltitudeFromTheSelectedSnap)
   TEST_ALMOST_EQUAL_ABS(partial.GetTotalTimeSec(), complete.GetTotalTimeSec(), 1e-8, ());
 }
 
-UNIT_CLASS_TEST(SurfaceRoutingFixture, BicycleDirtyMatchesMappedUnpavedSurfaces)
+UNIT_CLASS_TEST(SurfaceRoutingFixture, WalkingAndCyclingAvoidOnlyMappedUnpavedSurfaces)
 {
-  RoutingOptions::SaveToSettings(VehicleType::Bicycle, RoutingOptions(RoutingOptions::Dirty));
-  auto router = Router(VehicleType::Bicycle);
-  auto graph = router->MakeSingleMwmWorldGraph();
   std::pair<char const *, bool> const cases[] = {{"Paved track", false},          {"Unknown track", false},
                                                  {"Generic road", false},         {"Paved road", false},
                                                  {"Unpaved cycleway", true},      {"Bad unpaved cycleway", true},
                                                  {"Unpaved road", true},          {"Smoothness track", true},
                                                  {"Tracktype-only track", false}, {"Trail without surface", false},
                                                  {"Compacted cycleway", true},    {"Rough paved track", false}};
-  for (auto const & [name, unpaved] : cases)
+  for (auto const vehicle : {VehicleType::Bicycle, VehicleType::Pedestrian})
   {
-    auto const segment = NamedSegment(name);
-    TEST_EQUAL(graph->GetRoutingOptions(segment).Has(RoutingOptions::Dirty), unpaved, (name));
-    TEST_EQUAL(graph->IsRoutingOptionsGood(segment), !unpaved, (name));
+    RoutingOptions::SaveToSettings(vehicle, RoutingOptions(RoutingOptions::Dirty));
+    auto router = Router(vehicle);
+    auto graph = router->MakeSingleMwmWorldGraph();
+    for (auto const & [name, unpaved] : cases)
+    {
+      auto const segment = NamedSegment(name);
+      TEST_EQUAL(graph->GetRoutingOptions(segment).Has(RoutingOptions::Dirty), unpaved, (vehicle, name));
+      TEST_EQUAL(graph->IsRoutingOptionsGood(segment), !unpaved, (vehicle, name));
+    }
   }
 }
 
@@ -254,56 +257,71 @@ UNIT_CLASS_TEST(SurfaceRoutingFixture, CarDirtyMatchesRoadClassesAndSurfaces)
   }
 }
 
-UNIT_CLASS_TEST(SurfaceRoutingFixture, BicycleUnpavedAvoidanceIsIndependentAndReversible)
+UNIT_CLASS_TEST(SurfaceRoutingFixture, WalkingAndCyclingUnpavedAvoidanceIsReversible)
 {
-  RoutingOptions::SaveToSettings(VehicleType::Car, RoutingOptions(RoutingOptions::Dirty));
-  RoutingOptions::SaveToSettings(VehicleType::Bicycle, RoutingOptions(RoutingOptions::Dirty));
-  auto bicycle = Router(VehicleType::Bicycle);
-  auto pedestrian = Router(VehicleType::Pedestrian);
-  RoutesResult walking;
-  TEST_EQUAL(Calculate(*pedestrian, walking), RouterResultCode::NoError, ());
-  TEST(UsesRoadType(walking.GetActive(), RoutingOptions::Dirty), ());
-  for (bool const avoid : {false, true, false})
+  for (auto const vehicle : {VehicleType::Bicycle, VehicleType::Pedestrian})
   {
-    RoutingOptions::SaveToSettings(VehicleType::Bicycle, RoutingOptions(avoid ? RoutingOptions::Dirty : 0));
-    RoutesResult result;
-    TEST_EQUAL(Calculate(*bicycle, result, {}, true, true), RouterResultCode::NoError, (avoid));
-    TEST_EQUAL(UsesRoadType(result.GetActive(), RoutingOptions::Dirty), !avoid, (avoid));
-    if (avoid)
-      for (auto const & route : result.m_routes)
-        TEST(!UsesRoadType(route, RoutingOptions::Dirty), ());
+    auto router = Router(vehicle);
+    for (bool const avoid : {false, true, false})
+    {
+      RoutingOptions::SaveToSettings(vehicle, RoutingOptions(avoid ? RoutingOptions::Dirty : 0));
+      RoutesResult result;
+      TEST_EQUAL(Calculate(*router, result, {}, true, true), RouterResultCode::NoError, (vehicle, avoid));
+      if (avoid)
+        for (auto const & route : result.m_routes)
+          TEST(!UsesRoadType(route, RoutingOptions::Dirty), (vehicle));
+      else
+        TEST(UsesRoadType(result.GetActive(), RoutingOptions::Dirty), (vehicle));
+    }
   }
 }
 
-UNIT_CLASS_TEST(SurfaceRoutingFixture, CarAndBicycleUnpavedAvoidanceAreIndependent)
+UNIT_CLASS_TEST(SurfaceRoutingFixture, RequiredUnpavedRoadFailsOnlyForTheProfileAvoidingIt)
 {
-  for (auto const avoided : {VehicleType::Car, VehicleType::Bicycle})
+  auto const vehicles = {VehicleType::Car, VehicleType::Bicycle, VehicleType::Pedestrian};
+  for (auto const avoided : vehicles)
   {
-    RoutingOptions::SaveToSettings(VehicleType::Car,
-                                   RoutingOptions(avoided == VehicleType::Car ? RoutingOptions::Dirty : 0));
-    RoutingOptions::SaveToSettings(VehicleType::Bicycle,
-                                   RoutingOptions(avoided == VehicleType::Bicycle ? RoutingOptions::Dirty : 0));
-    auto router = Router(avoided == VehicleType::Car ? VehicleType::Bicycle : VehicleType::Car);
-    RoutesResult result;
-    TEST_EQUAL(CalculateRequiredRoad(*router, result), RouterResultCode::NoError, (avoided));
-    TEST(UsesRoadType(result.GetActive(), RoutingOptions::Dirty), (avoided));
+    RoutingOptionSetter guard(RoutingOptions::Dirty, avoided);
+    for (auto const vehicle : vehicles)
+    {
+      auto router = Router(vehicle);
+      RoutesResult result;
+      auto const code = CalculateRequiredRoad(*router, result);
+      if (vehicle != avoided)
+      {
+        TEST_EQUAL(code, RouterResultCode::NoError, (vehicle, avoided));
+        TEST(UsesRoadType(result.GetActive(), RoutingOptions::Dirty), (vehicle, avoided));
+        continue;
+      }
+      // Avoidance can fail during endpoint snapping or path search.
+      TEST(code == RouterResultCode::StartPointNotFound || code == RouterResultCode::EndPointNotFound ||
+               code == RouterResultCode::RouteNotFound,
+           (vehicle, code));
+      TEST(result.m_routes.empty(), (vehicle));
+    }
   }
 }
 
-UNIT_CLASS_TEST(SurfaceRoutingFixture, RequiredUnpavedRoadFailsBicycleRouting)
+UNIT_CLASS_TEST(SurfaceRoutingFixture, WalkingDoesNotSnapAcrossAvoidedUnpavedPaths)
 {
-  auto router = Router(VehicleType::Bicycle);
+  auto router = Router(VehicleType::Pedestrian);
+  auto const calculate = [&](double lon, RoutesResult & result)
+  {
+    return router->CalculateRoute(Checkpoints(mercator::FromLatLon(4, lon), mercator::FromLatLon(4.009, 1.0003)), {},
+                                  false, false, {}, result);
+  };
+
   RoutesResult before;
-  TEST_EQUAL(CalculateRequiredRoad(*router, before), RouterResultCode::NoError, ());
+  TEST_EQUAL(calculate(1, before), RouterResultCode::NoError, ());
   TEST(UsesRoadType(before.GetActive(), RoutingOptions::Dirty), ());
-  RoutingOptions::SaveToSettings(VehicleType::Bicycle, RoutingOptions(RoutingOptions::Dirty));
-  RoutesResult after;
-  // Avoidance can fail during endpoint snapping or path search.
-  auto const code = CalculateRequiredRoad(*router, after);
-  TEST(code == RouterResultCode::StartPointNotFound || code == RouterResultCode::EndPointNotFound ||
-           code == RouterResultCode::RouteNotFound,
-       (code));
-  TEST(after.m_routes.empty(), ());
+  RoutingOptions::SaveToSettings(VehicleType::Pedestrian, RoutingOptions(RoutingOptions::Dirty));
+  // The paved street is only 33 m away, but reaching it requires crossing the gravel loop.
+  RoutesResult inside;
+  TEST_EQUAL(calculate(1, inside), RouterResultCode::StartPointNotFound, ());
+  TEST(inside.m_routes.empty(), ());
+  RoutesResult street;
+  TEST_EQUAL(calculate(1.0003, street), RouterResultCode::NoError, ());
+  TEST(!UsesRoadType(street.GetActive(), RoutingOptions::Dirty), ());
 }
 
 UNIT_CLASS_TEST(RoutingPreferenceFixture, CarFerryAvoidanceDoesNotAffectOtherRoadModes)
