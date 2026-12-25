@@ -589,7 +589,9 @@ std::unique_ptr<routing::IRouter> RoutingManager::CreateRouter(VehicleType vehic
                                                  m_routingSession, dataSource);
 }
 
-routing::DistanceMatrixResult RoutingManager::CalculateRoadDistanceMatrix(std::vector<ms::LatLon> const & stops)
+routing::DistanceMatrixResult RoutingManager::CalculateRoadDistanceMatrix(
+    std::vector<ms::LatLon> const & stops,
+    routing::DistanceMatrixProgressCallback const & progressCallback)
 {
   if (!m_numMwmIDs)
   {
@@ -614,7 +616,7 @@ routing::DistanceMatrixResult RoutingManager::CalculateRoadDistanceMatrix(std::v
     result.m_status = RouterResultCode::RouteNotFound;
     return result;
   }
-  return routing::CalculateRoadDistanceMatrix(*router, stops);
+  return routing::CalculateRoadDistanceMatrix(*router, stops, routing::RouterDelegate(), progressCallback);
 }
 
 void RoutingManager::SetRouterImpl(RouterType type)

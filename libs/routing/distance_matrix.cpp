@@ -8,7 +8,8 @@
 namespace routing {
     DistanceMatrixResult CalculateRoadDistanceMatrix(IRouter &router,
                                                      std::vector<ms::LatLon> const &stops,
-                                                     RouterDelegate const &delegate) {
+                                                     RouterDelegate const &delegate,
+                                                     DistanceMatrixProgressCallback const &progressCallback) {
         DistanceMatrixResult result;
         size_t const n = stops.size();
         result.m_distancesMeters.assign(n, std::vector<double>(n, 0.0));
@@ -19,6 +20,9 @@ namespace routing {
             result.m_status = RouterResultCode::NoError;
             return result;
         }
+
+        size_t const totalEntries = n > 1 ? n * (n - 1) : 0;
+        size_t completedEntries = 0;
 
         for (size_t i = 0; i < n; ++i) {
             for (size_t j = 0; j < n; ++j) {
@@ -43,6 +47,9 @@ namespace routing {
                     Route const activeRoute(routesResult.GetActive());
                     result.m_distancesMeters[i][j] = activeRoute.GetTotalDistanceMeters();
                     result.m_durationsSeconds[i][j] = activeRoute.GetTotalTimeSec();
+                    ++completedEntries;
+                    if (progressCallback)
+                        progressCallback(completedEntries, totalEntries);
                 } else {
                     // Pair routing failed. Do not fallback to geodesic automatically.
                     result.m_isComplete = false;

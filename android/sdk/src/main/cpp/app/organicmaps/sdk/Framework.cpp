@@ -1469,10 +1469,8 @@ jobjectArray CreateDistanceMatrixResponse(JNIEnv * env, routing::DistanceMatrixR
 
   return jRetArray;
 }
-}  // namespace
-
-JNIEXPORT jobjectArray Java_app_organicmaps_sdk_Framework_nativeCalculateRoadDistanceMatrix(
-    JNIEnv * env, jclass clazz, jdoubleArray jLats, jdoubleArray jLons)
+jobjectArray CalculateRoadDistanceMatrixJni(JNIEnv * env, jdoubleArray jLats, jdoubleArray jLons,
+                                            jobject jProgressListener)
 {
   if (!jLats || !jLons)
     return nullptr;
@@ -1495,10 +1493,53 @@ JNIEXPORT jobjectArray Java_app_organicmaps_sdk_Framework_nativeCalculateRoadDis
   for (jsize i = 0; i < latLen; ++i)
     stops.emplace_back(lats[i], lons[i]);
 
+  routing::DistanceMatrixProgressCallback progressCallback;
+  if (jProgressListener != nullptr)
+  {
+    jclass const listenerClass = env->FindClass("app/organicmaps/sdk/routing/DistanceMatrixProgressListener");
+    if (listenerClass != nullptr)
+    {
+      jmethodID const onProgressMethod = env->GetMethodID(listenerClass, "onProgress", "(II)V");
+      env->DeleteLocalRef(listenerClass);
+      if (onProgressMethod != nullptr)
+      {
+        progressCallback = [env, jProgressListener, onProgressMethod](size_t completedEntries, size_t totalEntries)
+        {
+          env->CallVoidMethod(jProgressListener, onProgressMethod,
+                              static_cast<jint>(completedEntries),
+                              static_cast<jint>(totalEntries));
+          if (env->ExceptionCheck())
+          {
+            env->ExceptionDescribe();
+            env->ExceptionClear();
+          }
+        };
+      }
+    }
+    else if (env->ExceptionCheck())
+    {
+      env->ExceptionDescribe();
+      env->ExceptionClear();
+    }
+  }
+
   auto & rm = frm()->GetRoutingManager();
-  auto const result = rm.CalculateRoadDistanceMatrix(stops);
+  auto const result = rm.CalculateRoadDistanceMatrix(stops, progressCallback);
 
   return CreateDistanceMatrixResponse(env, result, latLen);
+}
+}  // namespace
+
+JNIEXPORT jobjectArray Java_app_organicmaps_sdk_Framework_nativeCalculateRoadDistanceMatrix(
+    JNIEnv * env, jclass clazz, jdoubleArray jLats, jdoubleArray jLons)
+{
+  return CalculateRoadDistanceMatrixJni(env, jLats, jLons, nullptr);
+}
+
+JNIEXPORT jobjectArray Java_app_organicmaps_sdk_Framework_nativeCalculateRoadDistanceMatrixWithProgress(
+    JNIEnv * env, jclass clazz, jdoubleArray jLats, jdoubleArray jLons, jobject jProgressListener)
+{
+  return CalculateRoadDistanceMatrixJni(env, jLats, jLons, jProgressListener);
 }
 
 JNIEXPORT jobjectArray Java_app_organicmaps_sdk_Framework_nativeCalculateGeodesicDistanceMatrix(

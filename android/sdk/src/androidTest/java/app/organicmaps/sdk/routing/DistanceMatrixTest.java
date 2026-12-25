@@ -106,4 +106,20 @@ public class DistanceMatrixTest {
         Assert.assertNotNull(result);
         Assert.assertEquals(2, result.size());
     }
+
+    @Test
+    public void testCalculateRoadDistanceMatrixWithProgressListener() {
+        final LatLon[] stops =
+                new LatLon[]{
+                        new LatLon(48.4754, 8.9341), // Rottenburg am Neckar
+                        new LatLon(48.5303, 9.0061)  // Hirschau
+                };
+        final DistanceMatrixResult result =
+                Framework.calculateRoadDistanceMatrix(stops, (completedEntries, totalEntries) -> {
+                    Assert.assertTrue(completedEntries > 0);
+                    Assert.assertEquals(2, totalEntries);
+                });
+        Assert.assertNotNull(result);
+        Assert.assertEquals(2, result.size());
+    }
 }

@@ -13,6 +13,8 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import app.organicmaps.sdk.api.ParsedRoutingData;
 import app.organicmaps.sdk.api.ParsedSearchRequest;
@@ -21,6 +23,8 @@ import app.organicmaps.sdk.bookmarks.data.DistanceAndAzimut;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.location.LatLon;
 import app.organicmaps.sdk.products.ProductsConfig;
+import app.organicmaps.sdk.routing.DistanceMatrixProgressListener;
+import app.organicmaps.sdk.routing.DistanceMatrixResult;
 import app.organicmaps.sdk.routing.FollowTrackResult;
 import app.organicmaps.sdk.routing.FollowedTrackInfo;
 import app.organicmaps.sdk.routing.JunctionInfo;
@@ -71,6 +75,14 @@ public class Framework
     public boolean enabled;
     public boolean buildings;
   }
+
+  // Single-threaded daemon executor for asynchronous, ordered, non-blocking distance matrix progress callbacks.
+  private static final ExecutorService sDistanceMatrixProgressExecutor =
+      Executors.newSingleThreadExecutor(runnable -> {
+        final Thread thread = new Thread(runnable, "DistanceMatrixProgress");
+        thread.setDaemon(true);
+        return thread;
+      });
 
   // this class is just bridge between Java and C++ worlds, we must not create it
   private Framework() {}
@@ -319,6 +331,12 @@ public class Framework
       @NonNull double[] lats, @NonNull double[] lons);
 
   @Nullable
+  public static native Object[] nativeCalculateRoadDistanceMatrixWithProgress(
+      @NonNull double[] lats,
+      @NonNull double[] lons,
+      @Nullable DistanceMatrixProgressListener progressListener);
+
+  @Nullable
   public static native Object[] nativeCalculateGeodesicDistanceMatrix(
       @NonNull double[] lats, @NonNull double[] lons, double speedKmph);
 
@@ -331,8 +349,28 @@ public class Framework
    * @return DistanceMatrixResult containing 2D arrays of distances and durations, with isComplete = true if successful.
    */
   @Nullable
-  public static app.organicmaps.sdk.routing.DistanceMatrixResult calculateRoadDistanceMatrix(
-      @NonNull LatLon[] stops)
+  public static DistanceMatrixResult calculateRoadDistanceMatrix(@NonNull LatLon[] stops)
+  {
+    return calculateRoadDistanceMatrix(stops, null);
+  }
+
+  /**
+   * Calculates a road network distance matrix (distances in meters, durations in seconds) using .mwm map files,
+   * notifying {@code progressListener} asynchronously after each calculated matrix entry.
+   * Does NOT perform automatic fallback to geodesic distance.
+   * If routing fails for any pair (e.g. missing .mwm map data), returns a result with isComplete = false.
+   * <p>
+   * Progress callbacks are dispatched asynchronously on a dedicated single-threaded background executor in
+   * strict calculation order so that listener work never blocks calculation of subsequent matrix entries.
+   *
+   * @param stops            Stop points (latitude/longitude coordinates).
+   * @param progressListener Optional listener notified after each calculated off-diagonal matrix entry.
+   * @return DistanceMatrixResult containing 2D arrays of distances and durations, with isComplete = true if successful.
+   */
+  @Nullable
+  public static DistanceMatrixResult calculateRoadDistanceMatrix(
+      @NonNull LatLon[] stops,
+      @Nullable DistanceMatrixProgressListener progressListener)
   {
     final double[] lats = new double[stops.length];
     final double[] lons = new double[stops.length];
@@ -341,10 +379,14 @@ public class Framework
       lats[i] = stops[i].lat();
       lons[i] = stops[i].lon();
     }
-    final Object[] raw = nativeCalculateRoadDistanceMatrix(lats, lons);
+    final DistanceMatrixProgressListener nonBlockingListener = progressListener == null
+        ? null
+        : (completedEntries, totalEntries) -> sDistanceMatrixProgressExecutor.execute(
+            () -> progressListener.onProgress(completedEntries, totalEntries));
+    final Object[] raw = nativeCalculateRoadDistanceMatrixWithProgress(lats, lons, nonBlockingListener);
     if (raw == null || raw.length < 3)
       return null;
-    return new app.organicmaps.sdk.routing.DistanceMatrixResult(
+    return new DistanceMatrixResult(
         (double[][]) raw[0],
         (double[][]) raw[1],
         (Boolean) raw[2]

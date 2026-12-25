@@ -129,4 +129,29 @@ namespace distance_matrix_test {
         TEST_EQUAL(result.m_distancesMeters[0][0], 0.0, ());
         TEST_GREATER(result.m_distancesMeters[0][1], 0.0, ());
     }
+
+    UNIT_TEST(CalculateRoadDistanceMatrix_ReportsProgressForEachEntry) {
+        std::vector<ms::LatLon> const stops = {
+                ms::LatLon(52.5200, 13.4050),
+                ms::LatLon(48.1351, 11.5820),
+                ms::LatLon(53.5511, 9.9937)
+        };
+        RulerRouter router;
+        std::vector<std::pair<size_t, size_t>> progressEvents;
+        auto const result = CalculateRoadDistanceMatrix(
+                router,
+                stops,
+                RouterDelegate(),
+                [&progressEvents](size_t completed, size_t total) {
+                    progressEvents.emplace_back(completed, total);
+                });
+
+        TEST_EQUAL(result.Size(), 3, ());
+        TEST(result.m_isComplete, ());
+        TEST_EQUAL(progressEvents.size(), 6, ());
+        for (size_t idx = 0; idx < progressEvents.size(); ++idx) {
+            TEST_EQUAL(progressEvents[idx].first, idx + 1, ());
+            TEST_EQUAL(progressEvents[idx].second, 6, ());
+        }
+    }
 }  // namespace distance_matrix_test

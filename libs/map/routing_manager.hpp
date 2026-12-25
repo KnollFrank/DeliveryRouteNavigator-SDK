@@ -282,7 +282,9 @@ public:
 
   std::unique_ptr<routing::IRouter> CreateRouter(routing::RouterType type);
   std::unique_ptr<routing::IRouter> CreateRouter(routing::VehicleType vehicleType);
-  routing::DistanceMatrixResult CalculateRoadDistanceMatrix(std::vector<ms::LatLon> const & stops);
+  routing::DistanceMatrixResult CalculateRoadDistanceMatrix(
+      std::vector<ms::LatLon> const & stops,
+      routing::DistanceMatrixProgressCallback const & progressCallback = {});
   // @return generated turns on the route.
   std::vector<routing::turns::TurnItem> GetTurnsOnRouteForTests() const
   {

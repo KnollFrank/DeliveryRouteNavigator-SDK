@@ -32,6 +32,11 @@ struct DistanceMatrixResult
   [[nodiscard]] size_t Size() const { return m_distancesMeters.size(); }
 };
 
+/// \brief Callback invoked after each off-diagonal road distance matrix entry (i != j) is calculated.
+/// \param completedEntries Number of matrix entries calculated so far (1..totalEntries).
+/// \param totalEntries Total number of off-diagonal matrix entries to calculate (n * (n - 1)).
+using DistanceMatrixProgressCallback = std::function<void(size_t completedEntries, size_t totalEntries)>;
+
 /// \brief Computes a road network distance matrix for a list of LatLon coordinates using an IRouter (e.g. IndexRouter with .mwm map files).
 /// For each pair (i, j) with i != j, calculates the actual route using mwm road data, turn restrictions, speed limits, and one-ways.
 /// NO automatic fallback to geodesic distance is performed. If any pair fails to route (e.g. missing mwm map data),
@@ -39,10 +44,12 @@ struct DistanceMatrixResult
 /// \param router The routing engine instance (e.g. IndexRouter configured with .mwm data).
 /// \param stops Vector of latitude/longitude stop coordinates.
 /// \param delegate Delegate for cancellation and progress reporting.
+/// \param progressCallback Optional callback invoked after each calculated matrix entry.
 /// \returns DistanceMatrixResult containing NxN distance (meters) and duration (seconds) matrices.
 DistanceMatrixResult CalculateRoadDistanceMatrix(IRouter & router,
                                                  std::vector<ms::LatLon> const & stops,
-                                                 RouterDelegate const & delegate = RouterDelegate());
+                                                 RouterDelegate const & delegate = RouterDelegate(),
+                                                 DistanceMatrixProgressCallback const & progressCallback = {});
 
 /// \brief Computes a geodesic (great-circle Earth) distance matrix for a list of LatLon coordinates.
 /// Can be explicitly called if CalculateRoadDistanceMatrix fails or map data is missing.
