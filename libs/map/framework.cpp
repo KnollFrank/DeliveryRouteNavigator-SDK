@@ -807,6 +807,11 @@ bool Framework::FillUserMarkInfo(UserMark const * mark, place_page::Info & outIn
     FillSpeedCameraMarkInfo(*static_cast<SpeedCameraMark const *>(mark), outInfo);
     break;
   }
+  case UserMark::Type::CUSTOM_PIN:
+  {
+    // Custom pins are display-only; fall through to regular map matching.
+    return false;
+  }
   default: CHECK(false, ("Unexpected user mark type", mark->GetMarkType()));
   }
 
@@ -2561,11 +2566,14 @@ void Framework::OnTapEvent(place_page::BuildInfo buildInfo)
     return;
   }
 
-  // Track checkpoints are display-only. Let a tap on a stop number reach the map underneath
-  // so it can move the preview entry. FillUserMarkInfo handles interactive marks.
-  if (buildInfo.m_userMarkId != kml::kInvalidMarkId &&
-      UserMark::GetMarkType(buildInfo.m_userMarkId) == UserMark::TRACK_ROUTE)
-    buildInfo.m_userMarkId = kml::kInvalidMarkId;
+  // Track checkpoints and custom pins are display-only. Let a tap on them reach the map underneath
+  // rather than selecting the mark itself. FillUserMarkInfo handles interactive marks.
+  if (buildInfo.m_userMarkId != kml::kInvalidMarkId)
+  {
+    auto const markType = UserMark::GetMarkType(buildInfo.m_userMarkId);
+    if (markType == UserMark::TRACK_ROUTE || markType == UserMark::CUSTOM_PIN)
+      buildInfo.m_userMarkId = kml::kInvalidMarkId;
+  }
 
   // Taps on an alternative route's ETA balloon (ROUTE_ALT mark) or on its polyline,
   // swap the active variant instead of PP opening.
