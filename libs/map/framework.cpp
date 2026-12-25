@@ -2420,6 +2420,11 @@ void Framework::SetPlacePageListeners(PlacePageEvent::OnOpen onOpen, PlacePageEv
 #endif  // OMIM_OS_ANDROID
 }
 
+void Framework::SetCustomPinClickListener(CustomPinClickCallback listener)
+{
+  m_onCustomPinClick = std::move(listener);
+}
+
 place_page::Info const & Framework::GetCurrentPlacePageInfo() const
 {
   CHECK(HasPlacePageInfo(), ());
@@ -2566,8 +2571,32 @@ void Framework::OnTapEvent(place_page::BuildInfo buildInfo)
     return;
   }
 
-  // Track checkpoints and custom pins are display-only. Let a tap on them reach the map underneath
-  // rather than selecting the mark itself. FillUserMarkInfo handles interactive marks.
+  if (m_onCustomPinClick)
+  {
+    CustomPinMark const * customPin = nullptr;
+    if (buildInfo.m_userMarkId != kml::kInvalidMarkId &&
+        UserMark::GetMarkType(buildInfo.m_userMarkId) == UserMark::Type::CUSTOM_PIN)
+    {
+      customPin = static_cast<CustomPinMark const *>(GetBookmarkManager().GetUserMark(buildInfo.m_userMarkId));
+    }
+    else if (buildInfo.m_source == place_page::BuildInfo::Source::User &&
+             (buildInfo.m_userMarkId == kml::kInvalidMarkId ||
+              UserMark::GetMarkType(buildInfo.m_userMarkId) == UserMark::Type::ROUTING))
+    {
+      customPin = FindCustomPinInTapPosition(buildInfo);
+    }
+
+    if (customPin != nullptr)
+    {
+      auto const pinIndex = customPin->GetIndex();
+      auto const callback = m_onCustomPinClick;
+      callback(pinIndex);
+      return;
+    }
+  }
+
+  // Track checkpoints and custom pins without a click listener are display-only. Let a tap on them
+  // reach the map underneath rather than selecting the mark itself. FillUserMarkInfo handles interactive marks.
   if (buildInfo.m_userMarkId != kml::kInvalidMarkId)
   {
     auto const markType = UserMark::GetMarkType(buildInfo.m_userMarkId);
@@ -2961,6 +2990,38 @@ UserMark const * Framework::FindUserMarkInTapPosition(place_page::BuildInfo cons
     return df::TapInfo::GetDefaultTapRect(buildInfo.m_mercator, m_currentModelView);
   }, [](UserMark::Type type) { return type == UserMark::Type::TRACK_INFO || type == UserMark::Type::TRACK_SELECTION; });
   return mark;
+}
+
+CustomPinMark const * Framework::FindCustomPinInTapPosition(place_page::BuildInfo const & buildInfo) const
+{
+  auto const & bm = GetBookmarkManager();
+  if (!bm.IsVisible(UserMark::Type::CUSTOM_PIN))
+    return nullptr;
+
+  auto const & markIds = bm.GetUserMarkIds(UserMark::Type::CUSTOM_PIN);
+  if (markIds.empty())
+    return nullptr;
+
+  m2::AnyRectD const rect = df::TapInfo::GetDefaultTapRect(buildInfo.m_mercator, m_currentModelView);
+  CustomPinMark const * closestMark = nullptr;
+  double minDistSq = std::numeric_limits<double>::max();
+  for (auto const markId : markIds)
+  {
+    auto const * mark = static_cast<CustomPinMark const *>(bm.GetUserMark(markId));
+    if (mark == nullptr || !mark->IsVisible())
+      continue;
+
+    if (!rect.IsPointInside(mark->GetPivot()))
+      continue;
+
+    double const distSq = buildInfo.m_mercator.SquaredLength(mark->GetPivot());
+    if (distSq < minDistSq)
+    {
+      minDistSq = distSq;
+      closestMark = mark;
+    }
+  }
+  return closestMark;
 }
 
 StringsBundle const & Framework::GetStringsBundle()

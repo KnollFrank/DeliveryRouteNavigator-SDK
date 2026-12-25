@@ -513,6 +513,22 @@ public class Framework
     nativeClearCustomPins();
   }
 
+  @UiThread
+  public static native void nativeSetCustomPinClickListener(@Nullable CustomPinClickListener listener);
+
+  /**
+   * Registers or clears the listener notified when the user taps a custom pin created with
+   * {@link #setCustomPins(MapPin[])}. Pass {@code null} to remove the listener and restore
+   * display-only pass-through behavior for custom pins.
+   *
+   * @param listener Listener to notify on the UI thread, or {@code null} to unregister.
+   */
+  @UiThread
+  public static void setCustomPinClickListener(@Nullable CustomPinClickListener listener)
+  {
+    nativeSetCustomPinClickListener(listener);
+  }
+
   /**
    * The elevation profile of the current route. A track preview charts the whole followed track instead, so its
    * distances, including the ones passed to {@link #nativeRouteSetElevationActivePoint}, count from the track start.

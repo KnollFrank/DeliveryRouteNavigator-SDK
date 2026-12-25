@@ -382,6 +382,8 @@ public:
 
   void SetPlacePageListeners(PlacePageEvent::OnOpen onOpen, PlacePageEvent::OnClose onClose,
                              PlacePageEvent::OnUpdate onUpdate, PlacePageEvent::OnSwitchFullScreen onSwitchFullScreen);
+  using CustomPinClickCallback = std::function<void(uint32_t)>;
+  void SetCustomPinClickListener(CustomPinClickCallback listener);
   bool HasPlacePageInfo() const { return m_currentPlacePageInfo.has_value(); }
   place_page::Info const & GetCurrentPlacePageInfo() const;
   place_page::Info & GetCurrentPlacePageInfo();
@@ -415,6 +417,7 @@ private:
   std::vector<Track::TrackSelectionInfo> FindRelationTracksInTapPosition(
       std::vector<std::pair<double, FeatureID>> const & lineCandidates, m2::PointD const & mercator);
   UserMark const * FindUserMarkInTapPosition(place_page::BuildInfo const & buildInfo) const;
+  CustomPinMark const * FindCustomPinInTapPosition(place_page::BuildInfo const & buildInfo) const;
   FeatureID FindBuildingAtPoint(m2::PointD const & mercator) const;
 
   void UpdateMinBuildingsTapZoom();
@@ -425,6 +428,7 @@ private:
   PlacePageEvent::OnClose m_onPlacePageClose;
   PlacePageEvent::OnUpdate m_onPlacePageUpdate;
   PlacePageEvent::OnSwitchFullScreen m_onSwitchFullScreen;
+  CustomPinClickCallback m_onCustomPinClick;
 
 private:
   std::vector<m2::TriangleD> GetSelectedFeatureTriangles() const;

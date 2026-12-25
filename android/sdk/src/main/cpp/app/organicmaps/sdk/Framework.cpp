@@ -1677,6 +1677,28 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeClearCustomPins(JNIEnv *
   frm()->GetBookmarkManager().GetEditSession().ClearGroup(UserMark::Type::CUSTOM_PIN);
 }
 
+JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetCustomPinClickListener(JNIEnv * env, jclass,
+                                                                                  jobject listener)
+{
+  if (!g_framework)
+    return;
+
+  if (!listener)
+  {
+    frm()->SetCustomPinClickListener({});
+    return;
+  }
+
+  jmethodID const methodId = jni::GetMethodID(env, listener, "onCustomPinClicked", "(I)V");
+  ASSERT(methodId, ());
+  auto listenerRef = jni::make_global_ref(listener);
+  frm()->SetCustomPinClickListener([listenerRef = std::move(listenerRef), methodId](uint32_t pinIndex)
+  {
+    JNIEnv * callbackEnv = jni::GetEnv();
+    callbackEnv->CallVoidMethod(*listenerRef, methodId, static_cast<jint>(pinIndex));
+  });
+}
+
 JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeGetRouteAltitudeData(JNIEnv * env, jclass)
 {
   auto const & manager = frm()->GetRoutingManager();
