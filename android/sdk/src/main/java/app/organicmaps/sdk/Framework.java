@@ -11,7 +11,10 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -28,6 +31,7 @@ import app.organicmaps.sdk.routing.DistanceMatrixResult;
 import app.organicmaps.sdk.routing.FollowTrackResult;
 import app.organicmaps.sdk.routing.FollowedTrackInfo;
 import app.organicmaps.sdk.routing.JunctionInfo;
+import app.organicmaps.sdk.routing.RoadPathResult;
 import app.organicmaps.sdk.routing.RouteMarkData;
 import app.organicmaps.sdk.routing.RouteMarkType;
 import app.organicmaps.sdk.routing.RoutingInfo;
@@ -422,6 +426,54 @@ public class Framework
     );
   }
 
+  @Nullable
+  public static native Object[] nativeCalculateRoadPath(
+      @NonNull double[] lats, @NonNull double[] lons);
+
+  /**
+   * Calculates the offline road path (total distance in meters and per-leg road polylines)
+   * along the ordered sequence of stops ({@code stops[0] -> stops[1] -> ... -> stops[n-1]})
+   * without mutating active routing state.
+   * Consecutive stops at identical coordinates contribute {@code 0.0} meters and an empty leg polyline.
+   *
+   * @param stops Ordered stop coordinates (latitude/longitude).
+   * @return {@link RoadPathResult} with {@code isComplete = true} if all legs routed successfully,
+   *         or {@code isComplete = false} if any leg failed; {@code null} if the native framework is unavailable.
+   */
+  @Nullable
+  public static RoadPathResult calculateRoadPath(@NonNull LatLon[] stops)
+  {
+    if (stops.length < 2)
+      return new RoadPathResult(0.0, Collections.emptyList(), true);
+    final double[] lats = new double[stops.length];
+    final double[] lons = new double[stops.length];
+    for (int i = 0; i < stops.length; i++)
+    {
+      lats[i] = stops[i].lat();
+      lons[i] = stops[i].lon();
+    }
+    final Object[] raw = nativeCalculateRoadPath(lats, lons);
+    if (raw == null || raw.length < 4)
+      return null;
+    final double totalDistanceMeters = (Double) raw[0];
+    final double[][] legLats = (double[][]) raw[1];
+    final double[][] legLons = (double[][]) raw[2];
+    final boolean isComplete = (Boolean) raw[3];
+    final int legCount = Math.min(legLats.length, legLons.length);
+    final List<List<LatLon>> legs = new ArrayList<>(legCount);
+    for (int legIdx = 0; legIdx < legCount; legIdx++)
+    {
+      final double[] ptLats = legLats[legIdx];
+      final double[] ptLons = legLons[legIdx];
+      final int ptCount = Math.min(ptLats.length, ptLons.length);
+      final List<LatLon> legPoints = new ArrayList<>(ptCount);
+      for (int ptIdx = 0; ptIdx < ptCount; ptIdx++)
+        legPoints.add(new LatLon(ptLats[ptIdx], ptLons[ptIdx]));
+      legs.add(legPoints);
+    }
+    return new RoadPathResult(totalDistanceMeters, legs, isComplete);
+  }
+
   public static native double nativeCalculateRoadPathDistanceMeters(
       @NonNull double[] lats, @NonNull double[] lons);
 
@@ -527,6 +579,72 @@ public class Framework
   public static void setCustomPinClickListener(@Nullable CustomPinClickListener listener)
   {
     nativeSetCustomPinClickListener(listener);
+  }
+
+  @UiThread
+  public static native void nativeSetCustomPolylines(
+      @NonNull double[][] polylineLats,
+      @NonNull double[][] polylineLons,
+      @NonNull int[] colors,
+      @NonNull float[] widths,
+      @NonNull int[] outlineColors,
+      @NonNull float[] outlineWidths);
+
+  @UiThread
+  public static native void nativeClearCustomPolylines();
+
+  /**
+   * Replaces all non-persistent custom polylines currently rendered on the map.
+   * Custom polylines live in an independent overlay layer, are non-selectable,
+   * and survive routing/navigation state changes.
+   *
+   * @param polylines Polylines to display on the map. Passing an empty array clears all custom polylines.
+   */
+  @UiThread
+  public static void setCustomPolylines(@NonNull MapPolyline[] polylines)
+  {
+    if (polylines.length == 0)
+    {
+      nativeClearCustomPolylines();
+      return;
+    }
+    final int count = polylines.length;
+    final double[][] polylineLats = new double[count][];
+    final double[][] polylineLons = new double[count][];
+    final int[] colors = new int[count];
+    final float[] widths = new float[count];
+    final int[] outlineColors = new int[count];
+    final float[] outlineWidths = new float[count];
+    for (int i = 0; i < count; i++)
+    {
+      final MapPolyline polyline = polylines[i];
+      final List<LatLon> points = polyline.getPoints();
+      final int ptCount = points.size();
+      final double[] lats = new double[ptCount];
+      final double[] lons = new double[ptCount];
+      for (int p = 0; p < ptCount; p++)
+      {
+        final LatLon pt = points.get(p);
+        lats[p] = pt.lat();
+        lons[p] = pt.lon();
+      }
+      polylineLats[i] = lats;
+      polylineLons[i] = lons;
+      colors[i] = polyline.getColorArgb();
+      widths[i] = polyline.getWidthDp();
+      outlineColors[i] = polyline.getOutlineColorArgb();
+      outlineWidths[i] = polyline.getOutlineWidthDp();
+    }
+    nativeSetCustomPolylines(polylineLats, polylineLons, colors, widths, outlineColors, outlineWidths);
+  }
+
+  /**
+   * Removes all non-persistent custom polylines from the map.
+   */
+  @UiThread
+  public static void clearCustomPolylines()
+  {
+    nativeClearCustomPolylines();
   }
 
   /**

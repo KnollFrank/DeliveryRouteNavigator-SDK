@@ -154,4 +154,39 @@ namespace distance_matrix_test {
             TEST_EQUAL(progressEvents[idx].second, 6, ());
         }
     }
+
+    UNIT_TEST(CalculateRoadPath_RoundTripAndDuplicateConsecutiveStops) {
+        ms::LatLon const berlin(52.5200, 13.4050);
+        ms::LatLon const munich(48.1351, 11.5820);
+        ms::LatLon const hamburg(53.5511, 9.9937);
+        std::vector<ms::LatLon> const stops = {berlin, berlin, munich, hamburg, berlin};
+
+        RulerRouter router;
+        auto const result = CalculateRoadPath(router, stops);
+
+        TEST(result.m_isComplete, ());
+        TEST_EQUAL(result.m_status, RouterResultCode::NoError, ());
+        TEST_EQUAL(result.m_legPolylines.size(), 4, ());
+        TEST(result.m_legPolylines[0].empty(), ("Identical consecutive stops yield empty leg"));
+        TEST_GREATER_OR_EQUAL(result.m_legPolylines[1].size(), 2, ());
+        TEST_GREATER_OR_EQUAL(result.m_legPolylines[2].size(), 2, ());
+        TEST_GREATER_OR_EQUAL(result.m_legPolylines[3].size(), 2, ());
+        TEST_GREATER(result.m_totalDistanceMeters, 0.0, ());
+
+        double const distanceOnly = CalculateRoadPathDistanceMeters(router, stops);
+        TEST_ALMOST_EQUAL_ABS(distanceOnly, result.m_totalDistanceMeters, 1e-6, ());
+    }
+
+    UNIT_TEST(CalculateRoadPath_TooFewStops) {
+        RulerRouter router;
+        auto const emptyResult = CalculateRoadPath(router, {});
+        TEST(emptyResult.m_isComplete, ());
+        TEST_EQUAL(emptyResult.m_totalDistanceMeters, 0.0, ());
+        TEST(emptyResult.m_legPolylines.empty(), ());
+
+        auto const singleResult = CalculateRoadPath(router, {ms::LatLon(52.5200, 13.4050)});
+        TEST(singleResult.m_isComplete, ());
+        TEST_EQUAL(singleResult.m_totalDistanceMeters, 0.0, ());
+        TEST(singleResult.m_legPolylines.empty(), ());
+    }
 }  // namespace distance_matrix_test

@@ -13,6 +13,7 @@ public:
 
   kml::MarkId GetNextUserMarkId(UserMark::Type type);
   kml::TrackId GetNextTrackId();
+  kml::TrackId GetNextCustomTrackId();
   kml::MarkGroupId GetNextCategoryId();
 
   bool CheckIds(kml::FileData const & fileData) const;
@@ -40,6 +41,7 @@ private:
 
   uint64_t m_lastBookmarkId;
   uint64_t m_lastTrackId;
+  uint64_t m_lastCustomTrackId = 0;
   uint64_t m_lastUserMarkId;
   uint64_t m_lastCategoryId;
 

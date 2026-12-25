@@ -16,6 +16,7 @@
 #include "map/place_page_info.hpp"
 #include "map/routing_mark.hpp"
 #include "map/user_mark.hpp"
+#include "map/user_mark_id_storage.hpp"
 
 #include "storage/country_info_getter.hpp"
 #include "storage/storage_defines.hpp"
@@ -1571,6 +1572,91 @@ JNIEXPORT jobjectArray Java_app_organicmaps_sdk_Framework_nativeCalculateGeodesi
   return CreateDistanceMatrixResponse(env, result, latLen);
 }
 
+JNIEXPORT jobjectArray Java_app_organicmaps_sdk_Framework_nativeCalculateRoadPath(
+    JNIEnv * env, jclass, jdoubleArray jLats, jdoubleArray jLons)
+{
+  if (!g_framework || !jLats || !jLons)
+    return nullptr;
+
+  jsize const latLen = env->GetArrayLength(jLats);
+  jsize const lonLen = env->GetArrayLength(jLons);
+  if (latLen != lonLen)
+    return nullptr;
+
+  std::vector<jdouble> lats(static_cast<size_t>(latLen));
+  std::vector<jdouble> lons(static_cast<size_t>(lonLen));
+  if (latLen > 0)
+  {
+    env->GetDoubleArrayRegion(jLats, 0, latLen, lats.data());
+    env->GetDoubleArrayRegion(jLons, 0, lonLen, lons.data());
+  }
+
+  std::vector<ms::LatLon> stops;
+  stops.reserve(static_cast<size_t>(latLen));
+  for (jsize i = 0; i < latLen; ++i)
+    stops.emplace_back(lats[static_cast<size_t>(i)], lons[static_cast<size_t>(i)]);
+
+  auto const result = frm()->GetRoutingManager().CalculateRoadPath(stops);
+
+  jclass const objectClass = env->FindClass("java/lang/Object");
+  jclass const doubleArrayClass = env->FindClass("[D");
+  jclass const doubleClass = env->FindClass("java/lang/Double");
+  jclass const booleanClass = env->FindClass("java/lang/Boolean");
+  if (!objectClass || !doubleArrayClass || !doubleClass || !booleanClass)
+    return nullptr;
+
+  jmethodID const doubleValueOf = env->GetStaticMethodID(doubleClass, "valueOf", "(D)Ljava/lang/Double;");
+  jmethodID const booleanValueOf = env->GetStaticMethodID(booleanClass, "valueOf", "(Z)Ljava/lang/Boolean;");
+
+  jobjectArray const jRetArray = env->NewObjectArray(4, objectClass, nullptr);
+  jobject const jTotalDistance = env->CallStaticObjectMethod(doubleClass, doubleValueOf, result.m_totalDistanceMeters);
+  jobject const jIsComplete =
+      env->CallStaticObjectMethod(booleanClass, booleanValueOf, static_cast<jboolean>(result.m_isComplete));
+
+  jsize const legCount = static_cast<jsize>(result.m_legPolylines.size());
+  jobjectArray const jLegLats = env->NewObjectArray(legCount, doubleArrayClass, nullptr);
+  jobjectArray const jLegLons = env->NewObjectArray(legCount, doubleArrayClass, nullptr);
+  for (jsize legIdx = 0; legIdx < legCount; ++legIdx)
+  {
+    auto const & leg = result.m_legPolylines[static_cast<size_t>(legIdx)];
+    jsize const ptCount = static_cast<jsize>(leg.size());
+    jdoubleArray const jPtLats = env->NewDoubleArray(ptCount);
+    jdoubleArray const jPtLons = env->NewDoubleArray(ptCount);
+    if (ptCount > 0)
+    {
+      std::vector<jdouble> ptLats(static_cast<size_t>(ptCount));
+      std::vector<jdouble> ptLons(static_cast<size_t>(ptCount));
+      for (jsize ptIdx = 0; ptIdx < ptCount; ++ptIdx)
+      {
+        ptLats[static_cast<size_t>(ptIdx)] = leg[static_cast<size_t>(ptIdx)].m_lat;
+        ptLons[static_cast<size_t>(ptIdx)] = leg[static_cast<size_t>(ptIdx)].m_lon;
+      }
+      env->SetDoubleArrayRegion(jPtLats, 0, ptCount, ptLats.data());
+      env->SetDoubleArrayRegion(jPtLons, 0, ptCount, ptLons.data());
+    }
+    env->SetObjectArrayElement(jLegLats, legIdx, jPtLats);
+    env->SetObjectArrayElement(jLegLons, legIdx, jPtLons);
+    env->DeleteLocalRef(jPtLats);
+    env->DeleteLocalRef(jPtLons);
+  }
+
+  env->SetObjectArrayElement(jRetArray, 0, jTotalDistance);
+  env->SetObjectArrayElement(jRetArray, 1, jLegLats);
+  env->SetObjectArrayElement(jRetArray, 2, jLegLons);
+  env->SetObjectArrayElement(jRetArray, 3, jIsComplete);
+
+  env->DeleteLocalRef(jTotalDistance);
+  env->DeleteLocalRef(jLegLats);
+  env->DeleteLocalRef(jLegLons);
+  env->DeleteLocalRef(jIsComplete);
+  env->DeleteLocalRef(objectClass);
+  env->DeleteLocalRef(doubleArrayClass);
+  env->DeleteLocalRef(doubleClass);
+  env->DeleteLocalRef(booleanClass);
+
+  return jRetArray;
+}
+
 JNIEXPORT jdouble Java_app_organicmaps_sdk_Framework_nativeCalculateRoadPathDistanceMeters(
     JNIEnv * env, jclass, jdoubleArray jLats, jdoubleArray jLons)
 {
@@ -1697,6 +1783,100 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetCustomPinClickListene
     JNIEnv * callbackEnv = jni::GetEnv();
     callbackEnv->CallVoidMethod(*listenerRef, methodId, static_cast<jint>(pinIndex));
   });
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetCustomPolylines(
+    JNIEnv * env, jclass, jobjectArray jPolylineLats, jobjectArray jPolylineLons, jintArray jColors,
+    jfloatArray jWidths, jintArray jOutlineColors, jfloatArray jOutlineWidths)
+{
+  if (!g_framework || !jPolylineLats || !jPolylineLons || !jColors || !jWidths || !jOutlineColors || !jOutlineWidths)
+    return;
+
+  jsize const count = env->GetArrayLength(jPolylineLats);
+  if (env->GetArrayLength(jPolylineLons) != count || env->GetArrayLength(jColors) != count ||
+      env->GetArrayLength(jWidths) != count || env->GetArrayLength(jOutlineColors) != count ||
+      env->GetArrayLength(jOutlineWidths) != count)
+  {
+    return;
+  }
+
+  auto editSession = frm()->GetBookmarkManager().GetEditSession();
+  editSession.ClearGroup(UserMark::Type::CUSTOM_LINE);
+  if (count <= 0)
+    return;
+
+  auto const n = static_cast<size_t>(count);
+  std::vector<jint> colors(n);
+  std::vector<jfloat> widths(n);
+  std::vector<jint> outlineColors(n);
+  std::vector<jfloat> outlineWidths(n);
+
+  env->GetIntArrayRegion(jColors, 0, count, colors.data());
+  env->GetFloatArrayRegion(jWidths, 0, count, widths.data());
+  env->GetIntArrayRegion(jOutlineColors, 0, count, outlineColors.data());
+  env->GetFloatArrayRegion(jOutlineWidths, 0, count, outlineWidths.data());
+
+  editSession.SetIsVisible(UserMark::Type::CUSTOM_LINE, true);
+
+  for (jsize i = 0; i < count; ++i)
+  {
+    jni::TScopedLocalRef const latsRef(env, env->GetObjectArrayElement(jPolylineLats, i));
+    jni::TScopedLocalRef const lonsRef(env, env->GetObjectArrayElement(jPolylineLons, i));
+    if (!latsRef || !lonsRef)
+      continue;
+
+    auto const jLats = static_cast<jdoubleArray>(latsRef.get());
+    auto const jLons = static_cast<jdoubleArray>(lonsRef.get());
+    jsize const ptCount = env->GetArrayLength(jLats);
+    if (ptCount < 2 || env->GetArrayLength(jLons) != ptCount)
+      continue;
+
+    auto const idx = static_cast<size_t>(i);
+    auto const width = static_cast<double>(widths[idx]);
+    if (width <= 0.0)
+      continue;
+
+    std::vector<jdouble> ptLats(static_cast<size_t>(ptCount));
+    std::vector<jdouble> ptLons(static_cast<size_t>(ptCount));
+    env->GetDoubleArrayRegion(jLats, 0, ptCount, ptLats.data());
+    env->GetDoubleArrayRegion(jLons, 0, ptCount, ptLons.data());
+
+    std::vector<m2::PointD> mercatorPoints;
+    mercatorPoints.reserve(static_cast<size_t>(ptCount));
+    for (jsize p = 0; p < ptCount; ++p)
+      mercatorPoints.push_back(mercator::FromLatLon(ptLats[static_cast<size_t>(p)], ptLons[static_cast<size_t>(p)]));
+
+    kml::TrackData trackData;
+    trackData.m_id = UserMarkIdStorage::Instance().GetNextCustomTrackId();
+    trackData.m_geometry.FromPoints(mercatorPoints);
+    trackData.m_visible = true;
+
+    auto const outlineColor = dp::Color::FromARGB(static_cast<uint32_t>(outlineColors[idx]));
+    auto const outlineWidth = static_cast<double>(outlineWidths[idx]);
+    if (outlineWidth > 0.0 && outlineColor.GetAlpha() > 0)
+    {
+      kml::TrackLayer outlineLayer;
+      outlineLayer.m_lineWidth = width + 2.0 * outlineWidth;
+      outlineLayer.m_color.m_rgba = outlineColor.GetRGBA();
+      trackData.m_layers.push_back(outlineLayer);
+    }
+
+    kml::TrackLayer mainLayer;
+    mainLayer.m_lineWidth = width;
+    mainLayer.m_color.m_rgba = dp::Color::FromARGB(static_cast<uint32_t>(colors[idx])).GetRGBA();
+    trackData.m_layers.push_back(mainLayer);
+
+    auto const * track = editSession.CreateTrack(std::move(trackData));
+    if (track != nullptr)
+      editSession.AttachTrack(track->GetId(), UserMark::Type::CUSTOM_LINE);
+  }
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeClearCustomPolylines(JNIEnv *, jclass)
+{
+  if (!g_framework)
+    return;
+  frm()->GetBookmarkManager().GetEditSession().ClearGroup(UserMark::Type::CUSTOM_LINE);
 }
 
 JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeGetRouteAltitudeData(JNIEnv * env, jclass)

@@ -285,6 +285,7 @@ public:
   routing::DistanceMatrixResult CalculateRoadDistanceMatrix(
       std::vector<ms::LatLon> const & stops,
       routing::DistanceMatrixProgressCallback const & progressCallback = {});
+  routing::RoadPathResult CalculateRoadPath(std::vector<ms::LatLon> const & stops);
   double CalculateRoadPathDistanceMeters(std::vector<ms::LatLon> const & stops);
   // @return generated turns on the route.
   std::vector<routing::turns::TurnItem> GetTurnsOnRouteForTests() const

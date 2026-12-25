@@ -808,8 +808,9 @@ bool Framework::FillUserMarkInfo(UserMark const * mark, place_page::Info & outIn
     break;
   }
   case UserMark::Type::CUSTOM_PIN:
+  case UserMark::Type::CUSTOM_LINE:
   {
-    // Custom pins are display-only; fall through to regular map matching.
+    // Custom overlays are display-only; fall through to regular map matching.
     return false;
   }
   default: CHECK(false, ("Unexpected user mark type", mark->GetMarkType()));

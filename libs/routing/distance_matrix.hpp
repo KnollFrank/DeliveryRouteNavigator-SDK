@@ -70,6 +70,31 @@ DistanceMatrixResult CalculateGeodesicDistanceMatrix(std::vector<m2::PointD> con
 /// Accepts (from, to) coordinates and returns std::pair<distanceMeters, durationSeconds>.
 using PairDistanceCalculator = std::function<std::pair<double, double>(ms::LatLon const & from, ms::LatLon const & to)>;
 
+/// \brief Result structure containing total road distance and per-leg road polylines along an ordered stop sequence.
+struct RoadPathResult
+{
+  /// Total road distance in meters summed across all consecutive legs.
+  double m_totalDistanceMeters = 0.0;
+
+  /// One WGS84 polyline per consecutive leg (stops[i] -> stops[i + 1]).
+  /// Equal consecutive stops produce an empty leg polyline.
+  std::vector<std::vector<ms::LatLon>> m_legPolylines;
+
+  /// Status code indicating whether all legs were successfully calculated via road graph.
+  RouterResultCode m_status = RouterResultCode::NoError;
+
+  /// Flag indicating whether all legs succeeded using road routing.
+  bool m_isComplete = false;
+};
+
+/// \brief Computes total road network distance and per-leg road polylines along an ordered sequence of stops
+/// (summing consecutive legs stops[i] -> stops[i + 1]).
+/// Equal consecutive stops contribute 0 meters and an empty leg polyline.
+/// If any leg fails to route, m_isComplete is set to false and m_status contains the error code.
+RoadPathResult CalculateRoadPath(IRouter & router,
+                                 std::vector<ms::LatLon> const & stops,
+                                 RouterDelegate const & delegate = RouterDelegate());
+
 /// \brief Computes total road network distance in meters along an ordered sequence of stops
 /// (summing consecutive legs stops[i] -> stops[i + 1]).
 /// Equal consecutive stops contribute 0 meters. Returns a negative value if any leg fails to route.

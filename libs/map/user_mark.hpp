@@ -55,6 +55,7 @@ public:
     ROUTE_ALT,    // ETA balloon attached to a route variant (active or alternative).
     TRACK_ROUTE,  // Display-only checkpoints of the followed track.
     CUSTOM_PIN,   // Non-persistent custom pins displayed independently of active routing.
+    CUSTOM_LINE,  // Non-persistent custom polylines displayed independently of active routing.
     USER_MARK_TYPES_COUNT,
     USER_MARK_TYPES_COUNT_MAX = 1000,
   };

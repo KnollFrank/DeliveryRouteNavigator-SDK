@@ -243,6 +243,7 @@ std::string DebugPrint(UserMark::Type type)
   case UserMark::Type::ROUTE_ALT: return "ROUTE_ALT";
   case UserMark::Type::TRACK_ROUTE: return "TRACK_ROUTE";
   case UserMark::Type::CUSTOM_PIN: return "CUSTOM_PIN";
+  case UserMark::Type::CUSTOM_LINE: return "CUSTOM_LINE";
   case UserMark::Type::USER_MARK_TYPES_COUNT: return "USER_MARK_TYPES_COUNT";
   case UserMark::Type::USER_MARK_TYPES_COUNT_MAX: return "USER_MARK_TYPES_COUNT_MAX";
   }

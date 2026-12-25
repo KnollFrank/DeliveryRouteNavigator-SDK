@@ -76,21 +76,30 @@ namespace routing {
         return result;
     }
 
-    double CalculateRoadPathDistanceMeters(IRouter & router,
-                                           std::vector<ms::LatLon> const & stops,
-                                           RouterDelegate const & delegate) {
-        if (stops.size() < 2)
-            return 0.0;
+    RoadPathResult CalculateRoadPath(IRouter & router,
+                                     std::vector<ms::LatLon> const & stops,
+                                     RouterDelegate const & delegate) {
+        RoadPathResult result;
+        if (stops.size() < 2) {
+            result.m_isComplete = true;
+            result.m_status = RouterResultCode::NoError;
+            return result;
+        }
 
-        double totalMeters = 0.0;
+        result.m_legPolylines.reserve(stops.size() - 1);
         for (size_t i = 0; i + 1 < stops.size(); ++i) {
-            if (delegate.IsCancelled())
-                return -1.0;
+            if (delegate.IsCancelled()) {
+                result.m_isComplete = false;
+                result.m_status = RouterResultCode::Cancelled;
+                return result;
+            }
 
             m2::PointD const from = mercator::FromLatLon(stops[i]);
             m2::PointD const to = mercator::FromLatLon(stops[i + 1]);
-            if (from.EqualDxDy(to, mercator::kPointEqualityEps))
+            if (from.EqualDxDy(to, mercator::kPointEqualityEps)) {
+                result.m_legPolylines.emplace_back();
                 continue;
+            }
 
             Checkpoints const checkpoints(from, to);
             RoutesResult routesResult(router.GetName(), 0);
@@ -101,12 +110,29 @@ namespace routing {
             if ((code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings) &&
                 routesResult.IsValid()) {
                 Route const activeRoute(routesResult.GetActive());
-                totalMeters += activeRoute.GetTotalDistanceMeters();
+                result.m_totalDistanceMeters += activeRoute.GetTotalDistanceMeters();
+                auto const & polyPoints = activeRoute.GetPoly().GetPoints();
+                std::vector<ms::LatLon> legPoints;
+                legPoints.reserve(polyPoints.size());
+                for (auto const & pt : polyPoints)
+                    legPoints.push_back(mercator::ToLatLon(pt));
+                result.m_legPolylines.push_back(std::move(legPoints));
             } else {
-                return -1.0;
+                result.m_isComplete = false;
+                result.m_status = (code != RouterResultCode::NoError) ? code : RouterResultCode::RouteNotFound;
+                return result;
             }
         }
-        return totalMeters;
+        result.m_isComplete = true;
+        result.m_status = RouterResultCode::NoError;
+        return result;
+    }
+
+    double CalculateRoadPathDistanceMeters(IRouter & router,
+                                           std::vector<ms::LatLon> const & stops,
+                                           RouterDelegate const & delegate) {
+        auto const result = CalculateRoadPath(router, stops, delegate);
+        return result.m_isComplete ? result.m_totalDistanceMeters : -1.0;
     }
 
     DistanceMatrixResult

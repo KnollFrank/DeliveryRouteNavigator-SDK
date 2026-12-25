@@ -619,19 +619,38 @@ routing::DistanceMatrixResult RoutingManager::CalculateRoadDistanceMatrix(
   return routing::CalculateRoadDistanceMatrix(*router, stops, routing::RouterDelegate(), progressCallback);
 }
 
-double RoutingManager::CalculateRoadPathDistanceMeters(std::vector<ms::LatLon> const & stops)
+routing::RoadPathResult RoutingManager::CalculateRoadPath(std::vector<ms::LatLon> const & stops)
 {
+  routing::RoadPathResult result;
   if (stops.size() < 2)
-    return 0.0;
+  {
+    result.m_isComplete = true;
+    result.m_status = routing::RouterResultCode::NoError;
+    return result;
+  }
   if (!m_numMwmIDs)
-    return -1.0;
+  {
+    result.m_isComplete = false;
+    result.m_status = routing::RouterResultCode::RouteNotFound;
+    return result;
+  }
 
   RouterType const routerType = m_currentRouterType == RouterType::Count ? RouterType::Vehicle : m_currentRouterType;
   auto router = CreateRouter(routerType);
   if (!router)
-    return -1.0;
+  {
+    result.m_isComplete = false;
+    result.m_status = routing::RouterResultCode::RouteNotFound;
+    return result;
+  }
 
-  return routing::CalculateRoadPathDistanceMeters(*router, stops, routing::RouterDelegate());
+  return routing::CalculateRoadPath(*router, stops, routing::RouterDelegate());
+}
+
+double RoutingManager::CalculateRoadPathDistanceMeters(std::vector<ms::LatLon> const & stops)
+{
+  auto const result = CalculateRoadPath(stops);
+  return result.m_isComplete ? result.m_totalDistanceMeters : -1.0;
 }
 
 void RoutingManager::SetRouterImpl(RouterType type)

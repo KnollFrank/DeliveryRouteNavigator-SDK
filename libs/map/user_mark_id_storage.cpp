@@ -114,6 +114,13 @@ kml::TrackId UserMarkIdStorage::GetNextTrackId()
   return id;
 }
 
+kml::TrackId UserMarkIdStorage::GetNextCustomTrackId()
+{
+  // Non-persistent high-bit IDs avoid disk writes and never collide with saved track IDs
+  // or sentinel IDs (kInvalidTrackId / kTempRelationTrackId).
+  return static_cast<kml::TrackId>((uint64_t{1} << 63) | (++m_lastCustomTrackId));
+}
+
 kml::MarkGroupId UserMarkIdStorage::GetNextCategoryId()
 {
   auto const id = static_cast<kml::MarkGroupId>(++m_lastCategoryId);

@@ -654,7 +654,7 @@ void BookmarkManager::AttachTrack(kml::TrackId trackId, kml::MarkGroupId groupId
   auto it = m_tracks.find(trackId);
   CHECK(it != m_tracks.end(), ());
   it->second->Attach(groupId);
-  GetBmCategory(groupId)->AttachTrack(trackId);
+  GetGroup(groupId)->AttachTrack(trackId);
 }
 
 void BookmarkManager::DetachTrack(kml::TrackId trackId, kml::MarkGroupId groupId)
@@ -662,7 +662,7 @@ void BookmarkManager::DetachTrack(kml::TrackId trackId, kml::MarkGroupId groupId
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   auto it = m_tracks.find(trackId);
   it->second->Detach();
-  GetBmCategory(groupId)->DetachTrack(trackId);
+  GetGroup(groupId)->DetachTrack(trackId);
 }
 
 void BookmarkManager::DeleteTrack(kml::TrackId trackId)
@@ -673,7 +673,7 @@ void BookmarkManager::DeleteTrack(kml::TrackId trackId)
   CHECK(it != m_tracks.end(), ());
   auto const groupId = it->second->GetGroupId();
   if (groupId != kml::kInvalidMarkGroupId)
-    GetBmCategory(groupId)->DetachTrack(trackId);
+    GetGroup(groupId)->DetachTrack(trackId);
   m_changesTracker.OnDeleteLine(trackId);
   m_tracks.erase(it);
 }
