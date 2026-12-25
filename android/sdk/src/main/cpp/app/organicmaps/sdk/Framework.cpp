@@ -1683,6 +1683,25 @@ JNIEXPORT jdouble Java_app_organicmaps_sdk_Framework_nativeCalculateRoadPathDist
   return frm()->GetRoutingManager().CalculateRoadPathDistanceMeters(stops);
 }
 
+namespace
+{
+void ClearCustomPinMarks(BookmarkManager & bmManager, BookmarkManager::EditSession & editSession)
+{
+  auto const & markIds = bmManager.GetUserMarkIds(UserMark::Type::CUSTOM_OVERLAY);
+  std::vector<kml::MarkId> const ids(markIds.begin(), markIds.end());
+  for (auto const markId : ids)
+    editSession.DeleteUserMark(markId);
+}
+
+void ClearCustomPolylineTracks(BookmarkManager & bmManager, BookmarkManager::EditSession & editSession)
+{
+  auto const & trackIds = bmManager.GetTrackIds(UserMark::Type::CUSTOM_OVERLAY);
+  std::vector<kml::TrackId> const ids(trackIds.begin(), trackIds.end());
+  for (auto const trackId : ids)
+    editSession.DeleteTrack(trackId);
+}
+}  // namespace
+
 JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetCustomPins(
     JNIEnv * env, jclass, jdoubleArray jLats, jdoubleArray jLons, jobjectArray jTitles, jobjectArray jSubtitles,
     jobjectArray jBadgeTexts, jintArray jStyles, jintArray jFillColors, jintArray jOutlineColors,
@@ -1703,8 +1722,9 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetCustomPins(
     return;
   }
 
-  auto editSession = frm()->GetBookmarkManager().GetEditSession();
-  editSession.ClearGroup(UserMark::Type::CUSTOM_PIN);
+  auto & bmManager = frm()->GetBookmarkManager();
+  auto editSession = bmManager.GetEditSession();
+  ClearCustomPinMarks(bmManager, editSession);
   if (count <= 0)
     return;
 
@@ -1723,7 +1743,7 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetCustomPins(
   env->GetIntArrayRegion(jOutlineColors, 0, count, outlineColors.data());
   env->GetIntArrayRegion(jBadgeTextColors, 0, count, badgeTextColors.data());
 
-  editSession.SetIsVisible(UserMark::Type::CUSTOM_PIN, true);
+  editSession.SetIsVisible(UserMark::Type::CUSTOM_OVERLAY, true);
 
   auto const readString = [env](jobjectArray array, jsize index) -> std::string
   {
@@ -1760,7 +1780,9 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeClearCustomPins(JNIEnv *
 {
   if (!g_framework)
     return;
-  frm()->GetBookmarkManager().GetEditSession().ClearGroup(UserMark::Type::CUSTOM_PIN);
+  auto & bmManager = frm()->GetBookmarkManager();
+  auto editSession = bmManager.GetEditSession();
+  ClearCustomPinMarks(bmManager, editSession);
 }
 
 JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetCustomPinClickListener(JNIEnv * env, jclass,
@@ -1800,8 +1822,9 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetCustomPolylines(
     return;
   }
 
-  auto editSession = frm()->GetBookmarkManager().GetEditSession();
-  editSession.ClearGroup(UserMark::Type::CUSTOM_LINE);
+  auto & bmManager = frm()->GetBookmarkManager();
+  auto editSession = bmManager.GetEditSession();
+  ClearCustomPolylineTracks(bmManager, editSession);
   if (count <= 0)
     return;
 
@@ -1816,7 +1839,7 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetCustomPolylines(
   env->GetIntArrayRegion(jOutlineColors, 0, count, outlineColors.data());
   env->GetFloatArrayRegion(jOutlineWidths, 0, count, outlineWidths.data());
 
-  editSession.SetIsVisible(UserMark::Type::CUSTOM_LINE, true);
+  editSession.SetIsVisible(UserMark::Type::CUSTOM_OVERLAY, true);
 
   for (jsize i = 0; i < count; ++i)
   {
@@ -1868,7 +1891,7 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetCustomPolylines(
 
     auto const * track = editSession.CreateTrack(std::move(trackData));
     if (track != nullptr)
-      editSession.AttachTrack(track->GetId(), UserMark::Type::CUSTOM_LINE);
+      editSession.AttachTrack(track->GetId(), UserMark::Type::CUSTOM_OVERLAY);
   }
 }
 
@@ -1876,7 +1899,9 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeClearCustomPolylines(JNI
 {
   if (!g_framework)
     return;
-  frm()->GetBookmarkManager().GetEditSession().ClearGroup(UserMark::Type::CUSTOM_LINE);
+  auto & bmManager = frm()->GetBookmarkManager();
+  auto editSession = bmManager.GetEditSession();
+  ClearCustomPolylineTracks(bmManager, editSession);
 }
 
 JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeGetRouteAltitudeData(JNIEnv * env, jclass)

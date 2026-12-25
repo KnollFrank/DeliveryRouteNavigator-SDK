@@ -102,7 +102,7 @@ drape_ptr<df::UserPointMark::ColoredSymbolZoomInfo> ColoredMarkPoint::GetColored
   return make_unique_dp<ColoredSymbolZoomInfo>(m_coloredSymbols);
 }
 
-CustomPinMark::CustomPinMark(m2::PointD const & ptOrg) : UserMark(ptOrg, UserMark::Type::CUSTOM_PIN)
+CustomPinMark::CustomPinMark(m2::PointD const & ptOrg) : UserMark(ptOrg, UserMark::Type::CUSTOM_OVERLAY)
 {
   m_titleDecl.m_anchor = dp::Top;
   m_titleDecl.m_primaryOptional = true;
@@ -242,8 +242,7 @@ std::string DebugPrint(UserMark::Type type)
   case UserMark::Type::COLORED: return "COLORED";
   case UserMark::Type::ROUTE_ALT: return "ROUTE_ALT";
   case UserMark::Type::TRACK_ROUTE: return "TRACK_ROUTE";
-  case UserMark::Type::CUSTOM_PIN: return "CUSTOM_PIN";
-  case UserMark::Type::CUSTOM_LINE: return "CUSTOM_LINE";
+  case UserMark::Type::CUSTOM_OVERLAY: return "CUSTOM_OVERLAY";
   case UserMark::Type::USER_MARK_TYPES_COUNT: return "USER_MARK_TYPES_COUNT";
   case UserMark::Type::USER_MARK_TYPES_COUNT_MAX: return "USER_MARK_TYPES_COUNT_MAX";
   }

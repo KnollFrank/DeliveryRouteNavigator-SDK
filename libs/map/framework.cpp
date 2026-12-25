@@ -807,8 +807,7 @@ bool Framework::FillUserMarkInfo(UserMark const * mark, place_page::Info & outIn
     FillSpeedCameraMarkInfo(*static_cast<SpeedCameraMark const *>(mark), outInfo);
     break;
   }
-  case UserMark::Type::CUSTOM_PIN:
-  case UserMark::Type::CUSTOM_LINE:
+  case UserMark::Type::CUSTOM_OVERLAY:
   {
     // Custom overlays are display-only; fall through to regular map matching.
     return false;
@@ -2576,7 +2575,7 @@ void Framework::OnTapEvent(place_page::BuildInfo buildInfo)
   {
     CustomPinMark const * customPin = nullptr;
     if (buildInfo.m_userMarkId != kml::kInvalidMarkId &&
-        UserMark::GetMarkType(buildInfo.m_userMarkId) == UserMark::Type::CUSTOM_PIN)
+        UserMark::GetMarkType(buildInfo.m_userMarkId) == UserMark::Type::CUSTOM_OVERLAY)
     {
       customPin = static_cast<CustomPinMark const *>(GetBookmarkManager().GetUserMark(buildInfo.m_userMarkId));
     }
@@ -2601,7 +2600,7 @@ void Framework::OnTapEvent(place_page::BuildInfo buildInfo)
   if (buildInfo.m_userMarkId != kml::kInvalidMarkId)
   {
     auto const markType = UserMark::GetMarkType(buildInfo.m_userMarkId);
-    if (markType == UserMark::TRACK_ROUTE || markType == UserMark::CUSTOM_PIN)
+    if (markType == UserMark::TRACK_ROUTE || markType == UserMark::CUSTOM_OVERLAY)
       buildInfo.m_userMarkId = kml::kInvalidMarkId;
   }
 
@@ -2996,10 +2995,10 @@ UserMark const * Framework::FindUserMarkInTapPosition(place_page::BuildInfo cons
 CustomPinMark const * Framework::FindCustomPinInTapPosition(place_page::BuildInfo const & buildInfo) const
 {
   auto const & bm = GetBookmarkManager();
-  if (!bm.IsVisible(UserMark::Type::CUSTOM_PIN))
+  if (!bm.IsVisible(UserMark::Type::CUSTOM_OVERLAY))
     return nullptr;
 
-  auto const & markIds = bm.GetUserMarkIds(UserMark::Type::CUSTOM_PIN);
+  auto const & markIds = bm.GetUserMarkIds(UserMark::Type::CUSTOM_OVERLAY);
   if (markIds.empty())
     return nullptr;
 
