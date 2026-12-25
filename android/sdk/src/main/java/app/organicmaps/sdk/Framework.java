@@ -422,6 +422,97 @@ public class Framework
     );
   }
 
+  public static native double nativeCalculateRoadPathDistanceMeters(
+      @NonNull double[] lats, @NonNull double[] lons);
+
+  /**
+   * Calculates the total offline road distance in meters along the ordered sequence of stops
+   * ({@code stops[0] -> stops[1] -> ... -> stops[n-1]}) without mutating active routing state.
+   * Consecutive stops at identical coordinates contribute {@code 0.0} meters.
+   *
+   * @param stops Ordered stop coordinates (latitude/longitude).
+   * @return Total road distance in meters, {@code 0.0} when fewer than 2 stops are provided,
+   *         or a negative value if any leg cannot be routed.
+   */
+  public static double calculateRoadPathDistanceMeters(@NonNull LatLon[] stops)
+  {
+    if (stops.length < 2)
+      return 0.0;
+    final double[] lats = new double[stops.length];
+    final double[] lons = new double[stops.length];
+    for (int i = 0; i < stops.length; i++)
+    {
+      lats[i] = stops[i].lat();
+      lons[i] = stops[i].lon();
+    }
+    return nativeCalculateRoadPathDistanceMeters(lats, lons);
+  }
+
+  @UiThread
+  public static native void nativeSetCustomPins(
+      @NonNull double[] lats,
+      @NonNull double[] lons,
+      @NonNull String[] titles,
+      @NonNull String[] subtitles,
+      @NonNull String[] badgeTexts,
+      @NonNull int[] styles,
+      @NonNull int[] fillColors,
+      @NonNull int[] outlineColors,
+      @NonNull int[] badgeTextColors);
+
+  @UiThread
+  public static native void nativeClearCustomPins();
+
+  /**
+   * Replaces all non-persistent custom pins currently rendered on the map.
+   * Custom pins live in an independent overlay layer and survive routing/navigation state changes.
+   *
+   * @param pins Ordered pins to display on the map. Passing an empty array clears all custom pins.
+   */
+  @UiThread
+  public static void setCustomPins(@NonNull MapPin[] pins)
+  {
+    if (pins.length == 0)
+    {
+      nativeClearCustomPins();
+      return;
+    }
+    final int count = pins.length;
+    final double[] lats = new double[count];
+    final double[] lons = new double[count];
+    final String[] titles = new String[count];
+    final String[] subtitles = new String[count];
+    final String[] badgeTexts = new String[count];
+    final int[] styles = new int[count];
+    final int[] fillColors = new int[count];
+    final int[] outlineColors = new int[count];
+    final int[] badgeTextColors = new int[count];
+    for (int i = 0; i < count; i++)
+    {
+      final MapPin pin = pins[i];
+      lats[i] = pin.getLat();
+      lons[i] = pin.getLon();
+      titles[i] = pin.getTitle();
+      subtitles[i] = pin.getSubtitle();
+      badgeTexts[i] = pin.getBadgeText();
+      styles[i] = pin.getStyle();
+      fillColors[i] = pin.getFillColorArgb();
+      outlineColors[i] = pin.getOutlineColorArgb();
+      badgeTextColors[i] = pin.getBadgeTextColorArgb();
+    }
+    nativeSetCustomPins(lats, lons, titles, subtitles, badgeTexts,
+                        styles, fillColors, outlineColors, badgeTextColors);
+  }
+
+  /**
+   * Removes all non-persistent custom pins from the map.
+   */
+  @UiThread
+  public static void clearCustomPins()
+  {
+    nativeClearCustomPins();
+  }
+
   /**
    * The elevation profile of the current route. A track preview charts the whole followed track instead, so its
    * distances, including the ones passed to {@link #nativeRouteSetElevationActivePoint}, count from the track start.

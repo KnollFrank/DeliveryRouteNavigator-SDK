@@ -35,15 +35,26 @@ namespace routing {
                     return result;
                 }
 
-                Checkpoints const checkpoints(mercator::FromLatLon(stops[i]),
-                                              mercator::FromLatLon(stops[j]));
+                m2::PointD const from = mercator::FromLatLon(stops[i]);
+                m2::PointD const to = mercator::FromLatLon(stops[j]);
+                if (from.EqualDxDy(to, mercator::kPointEqualityEps)) {
+                    result.m_distancesMeters[i][j] = 0.0;
+                    result.m_durationsSeconds[i][j] = 0.0;
+                    ++completedEntries;
+                    if (progressCallback)
+                        progressCallback(completedEntries, totalEntries);
+                    continue;
+                }
+
+                Checkpoints const checkpoints(from, to);
                 RoutesResult routesResult(router.GetName(), 0);
 
                 RouterResultCode const code = router.CalculateRoute(
                         checkpoints, m2::PointD::Zero() /* startDirection */, false /* adjust */,
                         false /* needAlternatives */, delegate, routesResult);
 
-                if (code == RouterResultCode::NoError && routesResult.IsValid()) {
+                if ((code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings) &&
+                    routesResult.IsValid()) {
                     Route const activeRoute(routesResult.GetActive());
                     result.m_distancesMeters[i][j] = activeRoute.GetTotalDistanceMeters();
                     result.m_durationsSeconds[i][j] = activeRoute.GetTotalTimeSec();
@@ -63,6 +74,39 @@ namespace routing {
         result.m_isComplete = true;
         result.m_status = RouterResultCode::NoError;
         return result;
+    }
+
+    double CalculateRoadPathDistanceMeters(IRouter & router,
+                                           std::vector<ms::LatLon> const & stops,
+                                           RouterDelegate const & delegate) {
+        if (stops.size() < 2)
+            return 0.0;
+
+        double totalMeters = 0.0;
+        for (size_t i = 0; i + 1 < stops.size(); ++i) {
+            if (delegate.IsCancelled())
+                return -1.0;
+
+            m2::PointD const from = mercator::FromLatLon(stops[i]);
+            m2::PointD const to = mercator::FromLatLon(stops[i + 1]);
+            if (from.EqualDxDy(to, mercator::kPointEqualityEps))
+                continue;
+
+            Checkpoints const checkpoints(from, to);
+            RoutesResult routesResult(router.GetName(), 0);
+            RouterResultCode const code = router.CalculateRoute(
+                    checkpoints, m2::PointD::Zero() /* startDirection */, false /* adjust */,
+                    false /* needAlternatives */, delegate, routesResult);
+
+            if ((code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings) &&
+                routesResult.IsValid()) {
+                Route const activeRoute(routesResult.GetActive());
+                totalMeters += activeRoute.GetTotalDistanceMeters();
+            } else {
+                return -1.0;
+            }
+        }
+        return totalMeters;
     }
 
     DistanceMatrixResult

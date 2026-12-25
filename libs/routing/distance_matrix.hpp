@@ -70,6 +70,13 @@ DistanceMatrixResult CalculateGeodesicDistanceMatrix(std::vector<m2::PointD> con
 /// Accepts (from, to) coordinates and returns std::pair<distanceMeters, durationSeconds>.
 using PairDistanceCalculator = std::function<std::pair<double, double>(ms::LatLon const & from, ms::LatLon const & to)>;
 
+/// \brief Computes total road network distance in meters along an ordered sequence of stops
+/// (summing consecutive legs stops[i] -> stops[i + 1]).
+/// Equal consecutive stops contribute 0 meters. Returns a negative value if any leg fails to route.
+double CalculateRoadPathDistanceMeters(IRouter & router,
+                                       std::vector<ms::LatLon> const & stops,
+                                       RouterDelegate const & delegate = RouterDelegate());
+
 /// \brief Computes a distance matrix for a list of LatLon stops using a custom pairwise calculator.
 /// \param stops Vector of latitude/longitude stop coordinates.
 /// \param calcFn Custom function taking (from, to) and returning (distanceMeters, durationSeconds).

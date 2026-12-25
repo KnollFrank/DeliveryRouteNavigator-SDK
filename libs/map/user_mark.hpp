@@ -54,6 +54,7 @@ public:
     COLORED,
     ROUTE_ALT,    // ETA balloon attached to a route variant (active or alternative).
     TRACK_ROUTE,  // Display-only checkpoints of the followed track.
+    CUSTOM_PIN,   // Non-persistent custom pins displayed independently of active routing.
     USER_MARK_TYPES_COUNT,
     USER_MARK_TYPES_COUNT_MAX = 1000,
   };
@@ -156,6 +157,45 @@ public:
 
 private:
   ColoredSymbolZoomInfo m_coloredSymbols;
+};
+
+class CustomPinMark : public UserMark
+{
+public:
+  enum class Style : uint8_t
+  {
+    Circle = 0,
+    Start = 1,
+    Finish = 2,
+  };
+
+  explicit CustomPinMark(m2::PointD const & ptOrg);
+
+  void SetStyle(Style style);
+  void SetTitle(std::string title, std::string subtitle);
+  void SetBadgeText(std::string badgeText);
+  void SetColors(dp::Color fillColor, dp::Color outlineColor, dp::Color badgeTextColor);
+  void SetIndex(uint32_t index);
+
+  dp::Anchor GetAnchor() const override;
+  df::DepthLayer GetDepthLayer() const override { return df::DepthLayer::RoutingBottomMarkLayer; }
+  uint16_t GetPriority() const override;
+  uint32_t GetIndex() const override { return m_index; }
+  bool HasTitlePriority() const override { return true; }
+  df::SpecialDisplacement GetDisplacement() const override { return df::SpecialDisplacement::SpecialModeUserMark; }
+  bool IsAvailableForSearch() const override { return false; }
+  drape_ptr<TitlesInfo> GetTitleDecl() const override;
+  drape_ptr<SymbolNameZoomInfo> GetSymbolNames() const override;
+  drape_ptr<ColoredSymbolZoomInfo> GetColoredSymbols() const override;
+
+private:
+  Style m_style = Style::Circle;
+  std::string m_badgeText;
+  dp::TitleDecl m_titleDecl;
+  dp::Color m_fillColor = dp::Color::FromARGB(0xFF1E88E5);
+  dp::Color m_outlineColor = dp::Color::White();
+  dp::Color m_badgeTextColor = dp::Color::White();
+  uint32_t m_index = 0;
 };
 
 std::string DebugPrint(UserMark::Type type);

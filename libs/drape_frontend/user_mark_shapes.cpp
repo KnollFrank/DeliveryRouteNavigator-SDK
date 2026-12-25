@@ -432,7 +432,7 @@ void GenerateTextShapes(ref_ptr<dp::GraphicsContext> context, ref_ptr<dp::Textur
     if (renderInfo.m_hasTitlePriority)
     {
       params.m_specialDisplacement = renderInfo.m_displacement;
-      params.m_specialPriority = renderInfo.m_priority;
+      params.m_specialPriority = titleDecl.m_primaryOptional ? 0 : renderInfo.m_priority;
 
       if (renderInfo.m_symbolNames != nullptr && renderInfo.m_symbolIsPOI)
         params.m_startOverlayRank++;

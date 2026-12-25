@@ -1571,6 +1571,112 @@ JNIEXPORT jobjectArray Java_app_organicmaps_sdk_Framework_nativeCalculateGeodesi
   return CreateDistanceMatrixResponse(env, result, latLen);
 }
 
+JNIEXPORT jdouble Java_app_organicmaps_sdk_Framework_nativeCalculateRoadPathDistanceMeters(
+    JNIEnv * env, jclass, jdoubleArray jLats, jdoubleArray jLons)
+{
+  if (!g_framework || !jLats || !jLons)
+    return -1.0;
+
+  jsize const latLen = env->GetArrayLength(jLats);
+  jsize const lonLen = env->GetArrayLength(jLons);
+  if (latLen != lonLen)
+    return -1.0;
+  if (latLen < 2)
+    return 0.0;
+
+  std::vector<jdouble> lats(static_cast<size_t>(latLen));
+  std::vector<jdouble> lons(static_cast<size_t>(lonLen));
+  env->GetDoubleArrayRegion(jLats, 0, latLen, lats.data());
+  env->GetDoubleArrayRegion(jLons, 0, lonLen, lons.data());
+
+  std::vector<ms::LatLon> stops;
+  stops.reserve(static_cast<size_t>(latLen));
+  for (jsize i = 0; i < latLen; ++i)
+    stops.emplace_back(lats[static_cast<size_t>(i)], lons[static_cast<size_t>(i)]);
+
+  return frm()->GetRoutingManager().CalculateRoadPathDistanceMeters(stops);
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetCustomPins(
+    JNIEnv * env, jclass, jdoubleArray jLats, jdoubleArray jLons, jobjectArray jTitles, jobjectArray jSubtitles,
+    jobjectArray jBadgeTexts, jintArray jStyles, jintArray jFillColors, jintArray jOutlineColors,
+    jintArray jBadgeTextColors)
+{
+  if (!g_framework || !jLats || !jLons || !jTitles || !jSubtitles || !jBadgeTexts || !jStyles || !jFillColors ||
+      !jOutlineColors || !jBadgeTextColors)
+  {
+    return;
+  }
+
+  jsize const count = env->GetArrayLength(jLats);
+  if (env->GetArrayLength(jLons) != count || env->GetArrayLength(jTitles) != count ||
+      env->GetArrayLength(jSubtitles) != count || env->GetArrayLength(jBadgeTexts) != count ||
+      env->GetArrayLength(jStyles) != count || env->GetArrayLength(jFillColors) != count ||
+      env->GetArrayLength(jOutlineColors) != count || env->GetArrayLength(jBadgeTextColors) != count)
+  {
+    return;
+  }
+
+  auto editSession = frm()->GetBookmarkManager().GetEditSession();
+  editSession.ClearGroup(UserMark::Type::CUSTOM_PIN);
+  if (count <= 0)
+    return;
+
+  auto const n = static_cast<size_t>(count);
+  std::vector<jdouble> lats(n);
+  std::vector<jdouble> lons(n);
+  std::vector<jint> styles(n);
+  std::vector<jint> fillColors(n);
+  std::vector<jint> outlineColors(n);
+  std::vector<jint> badgeTextColors(n);
+
+  env->GetDoubleArrayRegion(jLats, 0, count, lats.data());
+  env->GetDoubleArrayRegion(jLons, 0, count, lons.data());
+  env->GetIntArrayRegion(jStyles, 0, count, styles.data());
+  env->GetIntArrayRegion(jFillColors, 0, count, fillColors.data());
+  env->GetIntArrayRegion(jOutlineColors, 0, count, outlineColors.data());
+  env->GetIntArrayRegion(jBadgeTextColors, 0, count, badgeTextColors.data());
+
+  editSession.SetIsVisible(UserMark::Type::CUSTOM_PIN, true);
+
+  auto const readString = [env](jobjectArray array, jsize index) -> std::string
+  {
+    jni::TScopedLocalRef const item(env, env->GetObjectArrayElement(array, index));
+    if (!item)
+      return {};
+    return jni::ToNativeString(env, static_cast<jstring>(item.get()));
+  };
+
+  for (jsize i = 0; i < count; ++i)
+  {
+    auto const idx = static_cast<size_t>(i);
+    auto * mark = editSession.CreateUserMark<CustomPinMark>(mercator::FromLatLon(lats[idx], lons[idx]));
+    if (!mark)
+      continue;
+
+    CustomPinMark::Style style = CustomPinMark::Style::Circle;
+    if (styles[idx] == static_cast<jint>(CustomPinMark::Style::Start))
+      style = CustomPinMark::Style::Start;
+    else if (styles[idx] == static_cast<jint>(CustomPinMark::Style::Finish))
+      style = CustomPinMark::Style::Finish;
+
+    mark->SetStyle(style);
+    mark->SetTitle(readString(jTitles, i), readString(jSubtitles, i));
+    mark->SetBadgeText(readString(jBadgeTexts, i));
+    mark->SetColors(dp::Color::FromARGB(static_cast<uint32_t>(fillColors[idx])),
+                    dp::Color::FromARGB(static_cast<uint32_t>(outlineColors[idx])),
+                    dp::Color::FromARGB(static_cast<uint32_t>(badgeTextColors[idx])));
+    mark->SetIndex(static_cast<uint32_t>(i));
+  }
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeClearCustomPins(JNIEnv *, jclass)
+{
+  if (!g_framework)
+    return;
+  frm()->GetBookmarkManager().GetEditSession().ClearGroup(UserMark::Type::CUSTOM_PIN);
+}
+
 JNIEXPORT jobject Java_app_organicmaps_sdk_Framework_nativeGetRouteAltitudeData(JNIEnv * env, jclass)
 {
   auto const & manager = frm()->GetRoutingManager();

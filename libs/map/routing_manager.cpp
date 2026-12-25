@@ -619,6 +619,21 @@ routing::DistanceMatrixResult RoutingManager::CalculateRoadDistanceMatrix(
   return routing::CalculateRoadDistanceMatrix(*router, stops, routing::RouterDelegate(), progressCallback);
 }
 
+double RoutingManager::CalculateRoadPathDistanceMeters(std::vector<ms::LatLon> const & stops)
+{
+  if (stops.size() < 2)
+    return 0.0;
+  if (!m_numMwmIDs)
+    return -1.0;
+
+  RouterType const routerType = m_currentRouterType == RouterType::Count ? RouterType::Vehicle : m_currentRouterType;
+  auto router = CreateRouter(routerType);
+  if (!router)
+    return -1.0;
+
+  return routing::CalculateRoadPathDistanceMeters(*router, stops, routing::RouterDelegate());
+}
+
 void RoutingManager::SetRouterImpl(RouterType type)
 {
   // Ruler has no road profile and uses Transit session settings.
