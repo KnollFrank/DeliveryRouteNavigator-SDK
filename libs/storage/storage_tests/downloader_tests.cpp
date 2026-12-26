@@ -79,6 +79,35 @@ UNIT_TEST(MapFilesDownloader_DebugServerList)
   TEST(downloader.MakeUrlList("terrain/2/N40E040.twm").empty(), ());
 }
 
+UNIT_TEST(MapFilesDownloader_GitHubReleasesUrls)
+{
+  DownloaderStub downloader;
+  downloader.SetServersList({"https://github.com/example/maps/releases/download/"});
+
+  auto urls = downloader.MakeUrlList("maps/261226/Germany_Baden-Wurttemberg_Regierungsbezirk%20Tubingen.mwm");
+  TEST_EQUAL(urls,
+             (storage::MapFilesDownloader::ServersList{
+                 "https://github.com/example/maps/releases/download/maps-261226/"
+                 "Germany_Baden-Wurttemberg_Regierungsbezirk.Tubingen.mwm"}),
+             ());
+
+  urls = downloader.MakeUrlList("maps/261226/countries.json");
+  TEST_EQUAL(
+      urls,
+      (storage::MapFilesDownloader::ServersList{"https://github.com/example/maps/releases/download/maps-261226/"
+                                                "countries.json"}),
+      ());
+
+  // Pinned release tag URL maps all files directly into that tag.
+  downloader.SetServersList({"https://github.com/example/maps/releases/download/maps-261226/"});
+  urls = downloader.MakeUrlList("maps/261226/Germany_Baden-Wurttemberg_Regierungsbezirk%20Tubingen.mwm");
+  TEST_EQUAL(urls,
+             (storage::MapFilesDownloader::ServersList{
+                 "https://github.com/example/maps/releases/download/maps-261226/"
+                 "Germany_Baden-Wurttemberg_Regierungsbezirk.Tubingen.mwm"}),
+             ());
+}
+
 UNIT_TEST(MapFilesDownloader_TerrainServers)
 {
   WritableDirChanger const dir("terrain-servers", WritableDirChanger::SettingsDirPolicy::UseWritableDir);

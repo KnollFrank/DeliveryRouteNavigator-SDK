@@ -16,7 +16,68 @@
 #include "base/logging.hpp"
 #include "base/string_utils.hpp"
 
+#include <algorithm>
+#include <string_view>
+
 #include "defines.hpp"
+
+namespace
+{
+// GitHub Releases serves assets flat under /releases/download/<tag>/<asset> and replaces
+// spaces in uploaded asset filenames with dots.
+bool IsGitHubReleasesBaseUrl(std::string const & server, bool & hasPinnedTag)
+{
+  url::Url const parsed(server);
+  auto host = parsed.GetHost();
+  strings::AsciiToLower(host);
+  if (host != "github.com")
+    return false;
+
+  auto const parts = strings::Tokenize(parsed.GetPath(), "/");
+  // Expected: /<owner>/<repo>/releases/download[/<tag>]
+  if (parts.size() != 4 && parts.size() != 5)
+    return false;
+
+  if (parts[2] != "releases" || parts[3] != "download")
+    return false;
+
+  hasPinnedTag = (parts.size() == 5);
+  return true;
+}
+
+std::string SanitizeGitHubReleaseAssetName(std::string_view encodedFileName)
+{
+  auto decoded = url::UrlDecode(encodedFileName);
+  std::replace(decoded.begin(), decoded.end(), ' ', '.');
+  return url::UrlEncode(decoded);
+}
+
+std::string JoinServerAndRelativeUrl(std::string const & server, std::string const & relativeUrl)
+{
+  bool hasPinnedTag = false;
+  if (!IsGitHubReleasesBaseUrl(server, hasPinnedTag))
+    return url::Join(server, relativeUrl);
+
+  auto const parts = strings::Tokenize(relativeUrl, "/");
+  if (parts.empty())
+    return url::Join(server, relativeUrl);
+
+  std::string const assetName = SanitizeGitHubReleaseAssetName(parts.back());
+  if (hasPinnedTag)
+    return url::Join(server, assetName);
+
+  // Map "maps/<version>/<file>" -> "<server>/maps-<version>/<asset>".
+  if (parts.size() >= 3)
+  {
+    std::string tag(parts[0]);
+    tag.push_back('-');
+    tag.append(parts[1]);
+    return url::Join(server, tag, assetName);
+  }
+
+  return url::Join(server, assetName);
+}
+}  // namespace
 
 namespace storage
 {
@@ -144,7 +205,8 @@ void MapFilesDownloader::DownloadAsString(std::string url, std::function<bool(st
     ++m_generation;
 
     // Servers are sorted from best to worst.
-    platform::HttpClient client(url::Join(m_serversList.front(), url));
+    platform::HttpClient client(JoinServerAndRelativeUrl(m_serversList.front(), url));
+    client.SetFollowRedirects(true);
     m_downloadHandle = client.RunHttpRequestAsync(
         [this, alive, gen = m_generation, callback = std::move(callback)](platform::HttpClient::Result result)
     {
@@ -233,7 +295,7 @@ std::vector<std::string> MapFilesDownloader::MakeUrlList(std::string const & rel
   std::vector<std::string> urls;
   urls.reserve(servers.size());
   for (auto const & server : servers)
-    urls.emplace_back(url::Join(server, relativeUrl));
+    urls.emplace_back(JoinServerAndRelativeUrl(server, relativeUrl));
 
   return urls;
 }
