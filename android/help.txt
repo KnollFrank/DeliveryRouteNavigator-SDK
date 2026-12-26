@@ -63,9 +63,10 @@ git submodule foreach --recursive '
 
 git submodule update --recursive
 
-
 SDK bauen:
 ==========
 ~/AndroidStudioProjects/DeliveryRouteNavigator-SDK/android$ ./gradlew -Parm64 -Px86_64 -PsdkVersion=0.0.0-sdk-check publishSdkForChecks
 
 siehe auch android/sdk/README.md
+
+tools/python/maps_generator/README.md

@@ -20,6 +20,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -566,5 +567,30 @@ JNIEXPORT jstring Java_app_organicmaps_sdk_downloader_MapManager_nativeGetSelect
 
   storage::CountryId const & res = g_framework->GetPlacePageInfo().GetCountryId();
   return (res == storage::kInvalidCountryId ? nullptr : jni::ToJavaString(env, res));
+}
+
+// static boolean nativeSetDownloadServer(@NonNull String serverUrl);
+JNIEXPORT jboolean Java_app_organicmaps_sdk_downloader_MapManager_nativeSetDownloadServer(JNIEnv * env, jclass clazz,
+                                                                                          jstring serverUrl)
+{
+  std::string normalizedUrl;
+  return static_cast<jboolean>(
+      GetStorage().SetDebugMapDownloadServer(jni::ToNativeString(env, serverUrl), normalizedUrl));
+}
+
+// static void nativeResetDownloadServer();
+JNIEXPORT void Java_app_organicmaps_sdk_downloader_MapManager_nativeResetDownloadServer(JNIEnv * env, jclass clazz)
+{
+  GetStorage().ResetDebugMapDownloadServer();
+}
+
+// static @Nullable String nativeGetDownloadServer();
+JNIEXPORT jstring Java_app_organicmaps_sdk_downloader_MapManager_nativeGetDownloadServer(JNIEnv * env, jclass clazz)
+{
+  std::string serverUrl;
+  if (!GetStorage().GetDebugMapDownloadServer(serverUrl))
+    return nullptr;
+
+  return jni::ToJavaString(env, serverUrl);
 }
 }  // extern "C"

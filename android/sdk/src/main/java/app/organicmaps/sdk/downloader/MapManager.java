@@ -362,4 +362,46 @@ public final class MapManager
    * Returns country ID which the current PP object points to, or {@code null}.
    */
   public static native @Nullable String nativeGetSelectedCountry();
+
+  /**
+   * Overrides the map download server with {@code serverUrl} (persisted across restarts).
+   * Must not be called while a download is in progress.
+   * @param serverUrl base {@code http://} or {@code https://} URL without query or fragment
+   * @return {@code true} if {@code serverUrl} is valid and was applied, {@code false} otherwise
+   * @throws IllegalStateException if a download is currently in progress
+   */
+  public static boolean setDownloadServer(@NonNull String serverUrl)
+  {
+    if (isDownloading())
+      throw new IllegalStateException("Cancel active map downloads before changing the map download server.");
+    return nativeSetDownloadServer(serverUrl);
+  }
+
+  private static native boolean nativeSetDownloadServer(@NonNull String serverUrl);
+
+  /**
+   * Resets the map download server override back to the default servers.
+   * Must not be called while a download is in progress.
+   * @throws IllegalStateException if a download is currently in progress
+   */
+  public static void resetDownloadServer()
+  {
+    if (isDownloading())
+      throw new IllegalStateException("Cancel active map downloads before changing the map download server.");
+    nativeResetDownloadServer();
+  }
+
+  private static native void nativeResetDownloadServer();
+
+  /**
+   * Returns the normalized custom map download server URL, or {@code null} if default servers are used.
+   */
+  @Nullable
+  public static String getDownloadServer()
+  {
+    return nativeGetDownloadServer();
+  }
+
+  @Nullable
+  private static native String nativeGetDownloadServer();
 }
