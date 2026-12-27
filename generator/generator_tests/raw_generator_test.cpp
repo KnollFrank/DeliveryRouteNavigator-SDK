@@ -1,11 +1,15 @@
 #include "testing/testing.hpp"
 
+#include "generator/cross_mwm_osm_ways_collector.hpp"
 #include "generator/descriptions_section_builder.hpp"
 #include "generator/generator_tests_support/test_generator.hpp"
+#include "generator/routing_index_generator.hpp"
 
 #include "search/cities_boundaries_table.hpp"
 #include "search/house_to_street_table.hpp"
 
+#include "routing/cross_mwm_connector.hpp"
+#include "routing/cross_mwm_connector_serialization.hpp"
 #include "routing/index_graph_loader.hpp"
 #include "routing/maxspeeds.hpp"
 
@@ -14,7 +18,16 @@
 #include "indexer/feature_impl.hpp"
 #include "indexer/ftypes_matcher.hpp"
 
+#include "coding/files_container.hpp"
+
+#include "platform/platform.hpp"
+
 #include "geometry/triangle2d.hpp"
+
+#include "base/file_name_utils.hpp"
+
+#include <fstream>
+#include <vector>
 
 namespace raw_generator_tests
 {
@@ -1308,6 +1321,74 @@ UNIT_CLASS_TEST(TestRawGenerator, Tesselator)
       }
     }
   }
+}
+
+UNIT_CLASS_TEST(TestRawGenerator, CrossMwm_ParallelFillWeights)
+{
+  std::string const mwmName = "Spain";
+  BuildFB("./data/test_data/osm/highway_links.osm", mwmName);
+  BuildFeatures(mwmName);
+  BuildRouting(mwmName, mwmName);
+
+  std::string const tmpPath = GetGenInfo().m_intermediateDir;
+  TEST(generator::tests_support::MakeFakeBordersFile(tmpPath, mwmName), ());
+
+  std::string const crossDir = base::JoinPath(tmpPath, CROSS_MWM_OSM_WAYS_DIR);
+  auto const mkDirErr = GetPlatform().MkDir(crossDir);
+  TEST(mkDirErr == Platform::ERR_OK || mkDirErr == Platform::ERR_FILE_ALREADY_EXISTS, (mkDirErr));
+
+  auto const fidToOsmId = LoadFID2OsmID(mwmName);
+  std::ofstream crossOut(base::JoinPath(crossDir, mwmName));
+  TEST(crossOut.is_open(), ());
+
+  using CrossMwmInfo = generator::CrossMwmOsmWaysCollector::CrossMwmInfo;
+  size_t waysWritten = 0;
+  for (auto const & [fid, osmId] : fidToOsmId)
+  {
+    if (osmId.GetType() != base::GeoObjectId::Type::ObsoleteOsmWay)
+      continue;
+    CrossMwmInfo const info(osmId.GetEncodedId(), {CrossMwmInfo::SegmentInfo(0 /* segmentId */, waysWritten % 2 == 0)});
+    CrossMwmInfo::Dump(info, crossOut);
+    if (++waysWritten >= 32)
+      break;
+  }
+  crossOut.close();
+  TEST_GREATER_OR_EQUAL(waysWritten, 16, ());
+
+  std::string const mwmPath = GetMwmPath(mwmName);
+  std::string const osm2ftPath = mwmPath + OSM2FEATURE_FILE_EXTENSION;
+  routing_builder::CountryParentNameGetterFn const parentGetter = [](std::string const &) { return std::string(); };
+
+  auto const readCrossMwmSection = [&]()
+  {
+    FilesContainerR cont(mwmPath);
+    auto reader = cont.GetReader(CROSS_MWM_FILE_TAG);
+    std::vector<uint8_t> bytes(reader.Size());
+    reader.Read(0, bytes.data(), bytes.size());
+    return bytes;
+  };
+
+  routing_builder::BuildRoutingCrossMwmSection(tmpPath, mwmPath, mwmName, tmpPath, parentGetter, osm2ftPath,
+                                               1 /* threadsCount */);
+  auto const singleThreadBytes = readCrossMwmSection();
+  TEST(!singleThreadBytes.empty(), ());
+
+  routing_builder::BuildRoutingCrossMwmSection(tmpPath, mwmPath, mwmName, tmpPath, parentGetter, osm2ftPath,
+                                               4 /* threadsCount */);
+  auto const multiThreadBytes = readCrossMwmSection();
+
+  TEST_EQUAL(singleThreadBytes, multiThreadBytes, ());
+
+  // Verify the section actually contains multiple car enters/exits and non-empty leap weights.
+  FilesContainerR cont(mwmPath);
+  auto reader = cont.GetReader(CROSS_MWM_FILE_TAG);
+  routing::CrossMwmConnector<base::GeoObjectId> connector;
+  routing::CrossMwmConnectorBuilder<base::GeoObjectId> builder(connector);
+  builder.DeserializeTransitions(routing::VehicleType::Car, reader);
+  TEST_GREATER_OR_EQUAL(connector.GetNumEnters(), 4U, ());
+  TEST_GREATER_OR_EQUAL(connector.GetNumExits(), 4U, ());
+  builder.DeserializeWeights(reader);
+  TEST(connector.HasWeights(), ());
 }
 
 }  // namespace raw_generator_tests

@@ -7,8 +7,6 @@ import logging
 import os
 import shutil
 import subprocess
-from typing import AnyStr
-
 from maps_generator.generator import settings
 from maps_generator.generator.env import Env
 from maps_generator.generator.env import PathProvider
@@ -27,6 +25,7 @@ from maps_generator.utils.file import is_verified
 from maps_generator.utils.file import make_symlink
 from maps_generator.utils.md5 import md5_ext
 from maps_generator.utils.md5 import write_md5sum
+from typing import AnyStr
 
 logger = logging.getLogger("maps_generator")
 
@@ -366,6 +365,7 @@ def step_description(env: Env, country: AnyStr, **kwargs):
     )
 
 
+@multithread_run_if_one_country
 def step_routing(env: Env, country: AnyStr, **kwargs):
     run_gen_tool_with_recovery_country(
         env,
