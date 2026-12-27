@@ -1,5 +1,8 @@
 #include "routing/maxspeeds_serialization.hpp"
 
+#include "coding/bit_streams.hpp"
+#include "coding/writer.hpp"
+
 namespace routing
 {
 
@@ -15,8 +18,23 @@ MaxspeedsSerializer::FeatureSpeedMacro::FeatureSpeedMacro(uint32_t featureID, Ma
 
   if (speed.HasConditional())
   {
-    m_conditional = converter.SpeedToMacro({speed.GetConditional(), speed.GetUnits()});
-    m_conditionalTime = speed.GetConditionalTime();
+    auto const conditional = converter.SpeedToMacro({speed.GetConditional(), speed.GetUnits()});
+    if (conditional != SpeedMacro::Undefined)
+    {
+      auto serDes = GetSerDes();
+      std::vector<uint8_t> buffer;
+      bool serialized = false;
+      {
+        MemWriter memWriter(buffer);
+        BitWriter bitWriter(memWriter);
+        serialized = serDes.Serialize(bitWriter, speed.GetConditionalTime());
+      }
+      if (serialized)
+      {
+        m_conditional = conditional;
+        m_conditionalTime = std::move(buffer);
+      }
+    }
   }
 }
 

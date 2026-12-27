@@ -159,6 +159,80 @@ UNIT_TEST(MaxspeedsSerializer_Conditional)
   TestMaxspeedsSerialization({forward, backward, condOnly});
 }
 
+UNIT_TEST(MaxspeedsSerializer_UnserializableConditional)
+{
+  auto const & converter = GetMaxspeedConverter();
+
+  // Valid OSM opening_hours strings that OpeningHoursSerDes::ForRouting() refuses to serialize:
+  // - mixed rule headers ("Mo-Fr 07:00-17:00; 22:00-06:00")
+  // - holiday-only ("PH 07:00-17:00", Holiday bit disabled for routing)
+  // - expired year range ("2020-2021")
+  // - open-ended year range ("2020+")
+  osmoh::OpeningHours const mixedHeaders("Mo-Fr 07:00-17:00; 22:00-06:00");
+  osmoh::OpeningHours const holidayOnly("PH 07:00-17:00");
+  osmoh::OpeningHours const expiredYear("2020-2021");
+  osmoh::OpeningHours const openEndedYear("2020+");
+  osmoh::OpeningHours const validOh("nov - mar");
+
+  TEST(mixedHeaders.IsValid(), ());
+  TEST(holidayOnly.IsValid(), ());
+  TEST(expiredYear.IsValid(), ());
+  TEST(openEndedYear.IsValid(), ());
+  TEST(validOh.IsValid(), ());
+
+  // Conditional-only entry with unserializable opening hours becomes invalid and is skipped.
+  Maxspeed condOnly(Units::Metric, kInvalidSpeed, kInvalidSpeed);
+  condOnly.SetConditional(30, holidayOnly);
+  MaxspeedsSerializer::FeatureSpeedMacro const condOnlyMacro(0, condOnly, converter);
+  TEST(!condOnlyMacro.IsValid(), ());
+
+  // Forward-only + unserializable conditional drops the conditional and stays non-complex.
+  Maxspeed forwardWithBadCond(Units::Metric, 50, kInvalidSpeed);
+  forwardWithBadCond.SetConditional(30, mixedHeaders);
+  MaxspeedsSerializer::FeatureSpeedMacro const forwardMacro(1, forwardWithBadCond, converter);
+  TEST(forwardMacro.IsValid(), ());
+  TEST(!forwardMacro.IsComplex(), ());
+
+  // Bidirectional + unserializable conditional keeps forward/backward and drops conditional.
+  Maxspeed bidirWithBadCond(Units::Metric, 50, 70);
+  bidirWithBadCond.SetConditional(30, expiredYear);
+  MaxspeedsSerializer::FeatureSpeedMacro const bidirMacro(2, bidirWithBadCond, converter);
+  TEST(bidirMacro.IsValid(), ());
+  TEST(bidirMacro.IsComplex(), ());
+
+  // Bidirectional + open-ended year followed by a valid complex conditional entry (reproduces
+  // stream desynchronization when OpeningHoursSerDes::Serialize returns false).
+  Maxspeed bidirWithOpenYear(Units::Metric, 60, 80);
+  bidirWithOpenYear.SetConditional(40, openEndedYear);
+  MaxspeedsSerializer::FeatureSpeedMacro const openYearMacro(3, bidirWithOpenYear, converter);
+  TEST(openYearMacro.IsValid(), ());
+  TEST(openYearMacro.IsComplex(), ());
+
+  Maxspeed validComplex(Units::Metric, 100, 120);
+  validComplex.SetConditional(80, validOh);
+  MaxspeedsSerializer::FeatureSpeedMacro const validComplexMacro(4, validComplex, converter);
+  TEST(validComplexMacro.IsValid(), ());
+  TEST(validComplexMacro.IsComplex(), ());
+
+  std::vector<MaxspeedsSerializer::FeatureSpeedMacro> const inputSpeeds = {
+      forwardMacro, bidirMacro, openYearMacro, validComplexMacro};
+
+  MaxspeedsSerializer::HW2SpeedMap defaultMap[MaxspeedsSerializer::DEFAULT_SPEEDS_COUNT];
+  std::vector<char> buffer;
+  MemWriter<std::vector<char>> w(buffer);
+  MaxspeedsSerializer::Serialize(inputSpeeds, defaultMap, w);
+
+  MemReader r(buffer.data(), buffer.size());
+  ReaderSource<MemReader> src(r);
+  Maxspeeds maxspeeds;
+  MaxspeedsSerializer::Deserialize(src, maxspeeds);
+
+  TEST_EQUAL(maxspeeds.GetMaxspeed(1), Maxspeed(Units::Metric, 50, kInvalidSpeed), ());
+  TEST_EQUAL(maxspeeds.GetMaxspeed(2), Maxspeed(Units::Metric, 50, 70), ());
+  TEST_EQUAL(maxspeeds.GetMaxspeed(3), Maxspeed(Units::Metric, 60, 80), ());
+  TEST_EQUAL(maxspeeds.GetMaxspeed(4), validComplex, ());
+}
+
 UNIT_TEST(MaxspeedsSerializer_BigMetric)
 {
   std::vector<FeatureMaxspeed> const maxspeeds = {

@@ -60,7 +60,7 @@ public:
     SpeedMacro m_backward;
 
     SpeedMacro m_conditional = SpeedMacro::Undefined;
-    osmoh::OpeningHours m_conditionalTime;
+    std::vector<uint8_t> m_conditionalTime;
   };
 
   using HW2SpeedMap = std::map<HighwayType, SpeedMacro>;
@@ -116,7 +116,6 @@ public:
 
     // Saving complex maxspeeds.
     uint32_t prevFeatureId = 0;
-    auto serDes = GetSerDes();
     for (auto const & s : featureSpeeds)
     {
       if (!s.IsComplex())
@@ -134,8 +133,8 @@ public:
       WriteToSink(sink, static_cast<uint8_t>(s.m_conditional));
       if (s.m_conditional != SpeedMacro::Undefined)
       {
-        BitWriter<Sink> bitWriter(sink);
-        serDes.Serialize(bitWriter, s.m_conditionalTime);
+        CHECK(!s.m_conditionalTime.empty(), (s.m_featureID));
+        sink.Write(s.m_conditionalTime.data(), s.m_conditionalTime.size());
       }
     }
 
@@ -239,6 +238,8 @@ public:
         units = forwardSpeed.GetUnits();
       else if (backwardSpeed.IsNumeric())
         units = backwardSpeed.GetUnits();
+      else if (conditionalSpeed.IsNumeric())
+        units = conditionalSpeed.GetUnits();
 
       featureId += delta;
       maxspeeds.m_bidirectionalMaxspeeds.emplace_back(featureId, units, forwardSpeed.GetSpeed(),
