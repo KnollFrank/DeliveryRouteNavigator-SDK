@@ -2,8 +2,12 @@
 
 #include "base/checked_cast.hpp"
 
+#include <algorithm>
+#include <exception>
 #include <execution>
 #include <future>
+#include <iterator>
+#include <optional>
 
 namespace generator::cache
 {
@@ -224,63 +228,142 @@ private:
 
 class MapFilePointStorageReader : public PointStorageReaderInterface
 {
+  // 256 * sizeof(LatLonPos) == 4096 bytes (one 4 KiB OS page), so each lookup touches at most one mapped page.
+  static constexpr size_t kBlockSize = 256;
+  static constexpr size_t kReadChunkEntries = 256 * 1024;  // 4 MiB sequential scan buffer.
+
 public:
-  explicit MapFilePointStorageReader(string const & name) : m_fileReader(name + kShortExtension)
+  explicit MapFilePointStorageReader(string const & name)
   {
-    LOG(LINFO, ("Nodes reading is started"));
+    string const filePath = name + kShortExtension;
+    LOG(LINFO, ("Nodes index building is started:", filePath));
 
-    uint64_t const count = m_fileReader.Size();
-
-    uint64_t pos = 0;
-    LatLonPos llp;
-    while (pos < count)
     {
-      m_fileReader.Read(pos, &llp, sizeof(llp));
-      pos += sizeof(llp);
+      FileReader fileReader(filePath);
+      uint64_t const fileSize = fileReader.Size();
+      CHECK_EQUAL(fileSize % sizeof(LatLonPos), 0, ("Node's coordinates file is broken:", filePath));
+      m_count = base::checked_cast<size_t>(fileSize / sizeof(LatLonPos));
 
-      m_map.emplace(llp.m_pos, llp.m_ll);
+      if (m_count > 0)
+      {
+        m_blockMinIds.reserve((m_count + kBlockSize - 1) / kBlockSize);
+        std::vector<LatLonPos> buffer(std::min(m_count, kReadChunkEntries));
+        uint64_t prevId = 0;
+        size_t processed = 0;
+        while (processed < m_count)
+        {
+          size_t const toRead = std::min(buffer.size(), m_count - processed);
+          fileReader.Read(static_cast<uint64_t>(processed) * sizeof(LatLonPos), buffer.data(),
+                          toRead * sizeof(LatLonPos));
+          for (size_t i = 0; i < toRead; ++i)
+          {
+            uint64_t const id = buffer[i].m_pos;
+            size_t const globalIdx = processed + i;
+            CHECK(globalIdx == 0 || id >= prevId,
+                  ("Node storage file is not sorted by id:", filePath, prevId, id));
+            if (globalIdx % kBlockSize == 0)
+              m_blockMinIds.push_back(id);
+            prevId = id;
+          }
+          processed += toRead;
+        }
+      }
     }
 
-    LOG(LINFO, ("Nodes reading is finished"));
+    if (m_count > 0)
+      m_mmapReader.emplace(filePath, MmapReader::Advice::Random);
+
+    LOG(LINFO, ("Nodes index building is finished. Nodes:", m_count, "blocks:", m_blockMinIds.size()));
   }
 
   // PointStorageReaderInterface overrides:
   bool GetPoint(uint64_t id, double & lat, double & lon) const override
   {
-    auto const i = m_map.find(id);
-    if (i == m_map.cend())
+    if (m_count == 0)
       return false;
-    bool ret = FromLatLon(i->second, lat, lon);
-    if (!ret)
-      LOG(LERROR, ("Inconsistent MapFilePointStorageReader. Node with id =", id, "must exist but was not found"));
-    return ret;
+
+    auto const it = std::upper_bound(m_blockMinIds.cbegin(), m_blockMinIds.cend(), id);
+    if (it == m_blockMinIds.cbegin())
+      return false;
+
+    size_t const blockIdx = static_cast<size_t>(std::distance(m_blockMinIds.cbegin(), it) - 1);
+    size_t lo = blockIdx * kBlockSize;
+    size_t hi = std::min(lo + kBlockSize, m_count);
+
+    while (lo < hi)
+    {
+      size_t const mid = lo + (hi - lo) / 2;
+      LatLonPos llp;
+      m_mmapReader->Read(static_cast<uint64_t>(mid) * sizeof(LatLonPos), &llp, sizeof(LatLonPos));
+      if (llp.m_pos < id)
+        lo = mid + 1;
+      else if (llp.m_pos > id)
+        hi = mid;
+      else
+      {
+        bool const ret = FromLatLon(llp.m_ll, lat, lon);
+        if (!ret)
+          LOG(LERROR, ("Inconsistent MapFilePointStorageReader. Node with id =", id, "must exist but was not found"));
+        return ret;
+      }
+    }
+    return false;
   }
 
 private:
-  FileReader m_fileReader;
-  std::unordered_map<uint64_t, LatLon> m_map;
+  size_t m_count = 0;
+  std::vector<uint64_t> m_blockMinIds;
+  std::optional<MmapReader> m_mmapReader;
 };
 
 class MapFilePointStorageWriter : public PointStorageWriterBase
 {
 public:
-  explicit MapFilePointStorageWriter(string const & name) : m_fileWriter(name + kShortExtension) {}
+  explicit MapFilePointStorageWriter(string const & name) : m_filePath(name + kShortExtension)
+  {
+    m_fileWriter.emplace(m_filePath);
+  }
+
+  ~MapFilePointStorageWriter() noexcept(false) override
+  {
+    if (std::uncaught_exceptions() > 0 || m_isSorted || m_numProcessedPoints <= 1)
+      return;
+
+    m_fileWriter.reset();
+    LOG(LINFO, ("Sorting unsorted node storage:", m_filePath));
+    std::vector<LatLonPos> entries(base::checked_cast<size_t>(m_numProcessedPoints));
+    {
+      FileReader reader(m_filePath);
+      reader.Read(0, entries.data(), entries.size() * sizeof(LatLonPos));
+    }
+    std::stable_sort(entries.begin(), entries.end(),
+                     [](LatLonPos const & l, LatLonPos const & r) { return l.m_pos < r.m_pos; });
+    FileWriter writer(m_filePath);
+    writer.Write(entries.data(), entries.size() * sizeof(LatLonPos));
+  }
 
   // PointStorageWriterInterface overrides:
   void AddPoint(uint64_t id, double lat, double lon) override
   {
+    if (m_numProcessedPoints > 0 && id < m_lastId)
+      m_isSorted = false;
+    m_lastId = id;
+
     LatLonPos llp;
     llp.m_pos = id;
 
     ToLatLon(lat, lon, llp.m_ll);
 
-    m_fileWriter.Write(&llp, sizeof(llp));
+    m_fileWriter->Write(&llp, sizeof(llp));
 
     ++m_numProcessedPoints;
   }
 
 private:
-  FileWriter m_fileWriter;
+  string m_filePath;
+  std::optional<FileWriter> m_fileWriter;
+  uint64_t m_lastId = 0;
+  bool m_isSorted = true;
 };
 }  // namespace
 
