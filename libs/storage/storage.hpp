@@ -470,6 +470,9 @@ public:
   /// @return 0 If error.
   int64_t ParseIndexAndGetDataVersion(std::string const & index) const;
   void ApplyCountries(std::string const & countriesBuffer, Storage & storage);
+  /// Parses, persists to WritableDir, and applies a newer countries.json payload.
+  /// Returns true if the version was newer and successfully applied; false otherwise.
+  bool ApplyCountriesJson(std::string const & countriesBuffer);
   /// @}
 
   /// \brief Returns root country id of the country tree.

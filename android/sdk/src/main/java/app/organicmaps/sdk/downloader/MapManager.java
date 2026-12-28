@@ -404,4 +404,22 @@ public final class MapManager
 
   @Nullable
   private static native String nativeGetDownloadServer();
+
+  /**
+   * Parses, persists, and applies a newer {@code countries.json} payload so already downloaded maps
+   * can be detected as updatable and new downloads use the updated map version and integrity hashes.
+   * Does nothing and returns {@code false} while a download is active, if the payload is invalid,
+   * or if its version is not newer than the currently active data version.
+   *
+   * @param countriesJson UTF-8 JSON content of {@code countries.json}
+   * @return {@code true} if the newer map catalogue was persisted and applied, {@code false} otherwise
+   */
+  public static boolean applyCountriesJson(@NonNull String countriesJson)
+  {
+    if (isDownloading())
+      return false;
+    return nativeApplyCountriesJson(countriesJson);
+  }
+
+  private static native boolean nativeApplyCountriesJson(@NonNull String countriesJson);
 }

@@ -593,4 +593,11 @@ JNIEXPORT jstring Java_app_organicmaps_sdk_downloader_MapManager_nativeGetDownlo
 
   return jni::ToJavaString(env, serverUrl);
 }
+
+// static boolean nativeApplyCountriesJson(@NonNull String countriesJson);
+JNIEXPORT jboolean Java_app_organicmaps_sdk_downloader_MapManager_nativeApplyCountriesJson(JNIEnv * env, jclass clazz,
+                                                                                           jstring countriesJson)
+{
+  return static_cast<jboolean>(GetStorage().ApplyCountriesJson(jni::ToNativeString(env, countriesJson)));
+}
 }  // extern "C"

@@ -495,6 +495,38 @@ UNIT_TEST(StorageTest_ParseIndexFile)
   TEST_EQUAL(storage.ParseIndexAndGetDataVersion(R"([ { "21010101" : xxx } ])"), 0, ());
 }
 
+UNIT_TEST(StorageTest_ApplyCountriesJson)
+{
+  WritableDirChanger writableDirChanger(kMapTestDir);
+
+  Storage storage(kCountriesTxt, make_unique<TestMapFilesDownloader>());
+  int64_t const initialVersion = storage.GetCurrentDataVersion();
+
+  TEST(!storage.ApplyCountriesJson("not json"), ());
+  TEST(!storage.ApplyCountriesJson(R"({"id":"Countries","v":1,"g":[{"id":"Country1","s":10}]})"), ());
+
+  int64_t const newerVersion = initialVersion + 1;
+  string const newerJson =
+      R"({"id":"Countries","v":)" + strings::to_string(newerVersion) +
+      R"(,"g":[{"id":"Country1","s":1234,"h":"abc123def456"}]})";
+
+  bool notified = false;
+  int const slot = storage.Subscribe(
+      [&notified](CountryId const &) { notified = true; },
+      [](CountryId const &, downloader::Progress const &) {});
+
+  TEST(storage.ApplyCountriesJson(newerJson), ());
+  storage.Unsubscribe(slot);
+
+  TEST_EQUAL(storage.GetCurrentDataVersion(), newerVersion, ());
+  TEST(notified, ());
+  TEST_EQUAL(storage.GetCountryFile("Country1").GetRemoteSize(), 1234, ());
+  TEST(Platform::IsFileExistsByFullPath(base::JoinPath(GetPlatform().WritableDir(), COUNTRIES_FILE)), ());
+
+  // Re-applying same version is a no-op.
+  TEST(!storage.ApplyCountriesJson(newerJson), ());
+}
+
 UNIT_TEST(StorageTest_Smoke)
 {
   Storage storage;

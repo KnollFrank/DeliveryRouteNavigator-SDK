@@ -1408,7 +1408,11 @@ Status Storage::CountryStatusEx(CountryId const & countryId) const
     return Status::UnknownError;
 
   if (localFile->GetVersion() != m_currentVersion)
+  {
+    if (IsWorldCountryID(countryId) && localFile->IsInBundle())
+      return Status::OnDisk;
     return Status::OnDiskOutOfDate;
+  }
   return Status::OnDisk;
 }
 
@@ -2234,6 +2238,57 @@ void Storage::ApplyCountries(std::string const & countriesBuffer, Storage & stor
   // LoadDiffScheme();
 
   /// @todo Start World and WorldCoasts download ?!
+}
+
+bool Storage::ApplyCountriesJson(std::string const & countriesBuffer)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+
+  if (IsDownloadInProgress())
+    return false;
+
+  CountryTree newCountries;
+  CountriesInfo newCountriesInfo;
+  int64_t const newVersion = LoadCountriesFromBuffer(countriesBuffer, newCountries, newCountriesInfo);
+  if (newVersion <= m_currentVersion || newCountries.IsEmpty())
+    return false;
+
+  std::string const targetPath = base::JoinPath(GetPlatform().WritableDir(), COUNTRIES_FILE);
+  std::string const tmpPath = targetPath + ".tmp";
+  try
+  {
+    {
+      FileWriter writer(tmpPath);
+      writer.Write(countriesBuffer.data(), countriesBuffer.size());
+    }
+    if (!base::RenameFileX(tmpPath, targetPath))
+    {
+      Platform::RemoveFileIfExists(tmpPath);
+      return false;
+    }
+  }
+  catch (FileWriter::Exception const & ex)
+  {
+    LOG(LWARNING, ("Failed to save updated", COUNTRIES_FILE, ex.Msg()));
+    Platform::RemoveFileIfExists(tmpPath);
+    return false;
+  }
+
+  m_currentVersion = newVersion;
+  m_downloader->SetDataVersion(m_currentVersion);
+  m_countries = std::move(newCountries);
+
+  LOG(LINFO, ("Applied updated countries.json for version:", m_currentVersion));
+
+  CountriesSet affected;
+  for (auto const & [countryId, _] : m_localFiles)
+    if (!IsWorldCountryID(countryId) && m_countries.FindFirst(countryId) != nullptr)
+      affected.insert(countryId);
+
+  if (!affected.empty())
+    NotifyStatusChangedForHierarchy(affected);
+  NotifyStatusChanged(GetRootId());
+  return true;
 }
 
 CountryId const Storage::GetRootId() const
