@@ -70,3 +70,6 @@ SDK bauen:
 siehe auch android/sdk/README.md
 
 tools/python/maps_generator/README.md
+
+git submodule update --init --recursive
+git config submodule.recurse true
