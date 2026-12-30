@@ -135,6 +135,80 @@ namespace routing {
         return result.m_isComplete ? result.m_totalDistanceMeters : -1.0;
     }
 
+    RoadLegsResult CalculateRoadLegs(IRouter & router,
+                                     std::vector<RoadLegPair> const & pairs,
+                                     bool includePolylines,
+                                     RouterDelegate const & delegate,
+                                     DistanceMatrixProgressCallback const & progressCallback,
+                                     std::function<bool()> const & isCancelled) {
+        RoadLegsResult result;
+        size_t const totalLegs = pairs.size();
+        if (totalLegs == 0) {
+            result.m_isComplete = true;
+            result.m_status = RouterResultCode::NoError;
+            return result;
+        }
+
+        result.m_distancesMeters.reserve(totalLegs);
+        result.m_durationsSeconds.reserve(totalLegs);
+        if (includePolylines)
+            result.m_legPolylines.reserve(totalLegs);
+
+        size_t completedLegs = 0;
+        for (auto const & pair : pairs) {
+            if (delegate.IsCancelled() || (isCancelled && isCancelled())) {
+                result.m_isComplete = false;
+                result.m_status = RouterResultCode::Cancelled;
+                return result;
+            }
+
+            m2::PointD const from = mercator::FromLatLon(pair.m_from);
+            m2::PointD const to = mercator::FromLatLon(pair.m_to);
+            if (from.EqualDxDy(to, mercator::kPointEqualityEps)) {
+                result.m_distancesMeters.push_back(0.0);
+                result.m_durationsSeconds.push_back(0.0);
+                if (includePolylines)
+                    result.m_legPolylines.emplace_back();
+                ++completedLegs;
+                if (progressCallback)
+                    progressCallback(completedLegs, totalLegs);
+                continue;
+            }
+
+            Checkpoints const checkpoints(from, to);
+            RoutesResult routesResult(router.GetName(), 0);
+            RouterResultCode const code = router.CalculateRoute(
+                    checkpoints, m2::PointD::Zero() /* startDirection */, false /* adjust */,
+                    false /* needAlternatives */, delegate, routesResult);
+
+            if ((code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings) &&
+                routesResult.IsValid()) {
+                Route const activeRoute(routesResult.GetActive());
+                result.m_distancesMeters.push_back(activeRoute.GetTotalDistanceMeters());
+                result.m_durationsSeconds.push_back(activeRoute.GetTotalTimeSec());
+                if (includePolylines) {
+                    auto const & polyPoints = activeRoute.GetPoly().GetPoints();
+                    std::vector<ms::LatLon> legPoints;
+                    legPoints.reserve(polyPoints.size());
+                    for (auto const & pt : polyPoints)
+                        legPoints.push_back(mercator::ToLatLon(pt));
+                    result.m_legPolylines.push_back(std::move(legPoints));
+                }
+                ++completedLegs;
+                if (progressCallback)
+                    progressCallback(completedLegs, totalLegs);
+            } else {
+                result.m_isComplete = false;
+                result.m_status = (code != RouterResultCode::NoError) ? code : RouterResultCode::RouteNotFound;
+                return result;
+            }
+        }
+
+        result.m_isComplete = true;
+        result.m_status = RouterResultCode::NoError;
+        return result;
+    }
+
     DistanceMatrixResult
     CalculateGeodesicDistanceMatrix(std::vector<ms::LatLon> const &stops, double speedKmph) {
         DistanceMatrixResult result;

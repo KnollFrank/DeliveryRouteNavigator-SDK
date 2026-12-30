@@ -102,6 +102,46 @@ double CalculateRoadPathDistanceMeters(IRouter & router,
                                        std::vector<ms::LatLon> const & stops,
                                        RouterDelegate const & delegate = RouterDelegate());
 
+/// \brief Directed stop pair (from -> to) for batch road leg calculation.
+struct RoadLegPair
+{
+  ms::LatLon m_from;
+  ms::LatLon m_to;
+};
+
+/// \brief Result structure containing per-pair road distances, durations, and optional polylines.
+struct RoadLegsResult
+{
+  /// Road distances in meters for each calculated pair in input order.
+  std::vector<double> m_distancesMeters;
+
+  /// Estimated travel times in seconds for each calculated pair in input order.
+  std::vector<double> m_durationsSeconds;
+
+  /// Optional WGS84 polylines for each calculated pair (populated only when requested).
+  /// Equal endpoints produce an empty leg polyline.
+  std::vector<std::vector<ms::LatLon>> m_legPolylines;
+
+  /// Status code indicating whether all requested pairs were successfully calculated via road graph.
+  RouterResultCode m_status = RouterResultCode::NoError;
+
+  /// Flag indicating whether all requested pairs succeeded using road routing.
+  bool m_isComplete = false;
+
+  [[nodiscard]] size_t Size() const { return m_distancesMeters.size(); }
+};
+
+/// \brief Computes road distances, durations, and optional polylines for an arbitrary batch of
+/// directed stop pairs using a single IRouter instance.
+/// Equal endpoints contribute 0 meters, 0 seconds, and (when requested) an empty leg polyline.
+/// Stops early and preserves already calculated legs when any pair fails or cancellation is requested.
+RoadLegsResult CalculateRoadLegs(IRouter & router,
+                                 std::vector<RoadLegPair> const & pairs,
+                                 bool includePolylines,
+                                 RouterDelegate const & delegate = RouterDelegate(),
+                                 DistanceMatrixProgressCallback const & progressCallback = {},
+                                 std::function<bool()> const & isCancelled = {});
+
 /// \brief Computes a distance matrix for a list of LatLon stops using a custom pairwise calculator.
 /// \param stops Vector of latitude/longitude stop coordinates.
 /// \param calcFn Custom function taking (from, to) and returning (distanceMeters, durationSeconds).

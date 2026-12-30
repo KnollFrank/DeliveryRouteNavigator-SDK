@@ -189,4 +189,68 @@ namespace distance_matrix_test {
         TEST_EQUAL(singleResult.m_totalDistanceMeters, 0.0, ());
         TEST(singleResult.m_legPolylines.empty(), ());
     }
+
+    UNIT_TEST(CalculateRoadLegs_BatchWithAndWithoutPolylines) {
+        ms::LatLon const berlin(52.5200, 13.4050);
+        ms::LatLon const munich(48.1351, 11.5820);
+        ms::LatLon const hamburg(53.5511, 9.9937);
+        std::vector<RoadLegPair> const pairs = {
+                {berlin, berlin},
+                {berlin, munich},
+                {munich, hamburg}
+        };
+
+        RulerRouter router;
+        std::vector<std::pair<size_t, size_t>> progressEvents;
+        auto const withPoly = CalculateRoadLegs(
+                router,
+                pairs,
+                true,
+                RouterDelegate(),
+                [&progressEvents](size_t completed, size_t total) {
+                    progressEvents.emplace_back(completed, total);
+                });
+
+        TEST(withPoly.m_isComplete, ());
+        TEST_EQUAL(withPoly.Size(), 3, ());
+        TEST_EQUAL(withPoly.m_distancesMeters[0], 0.0, ());
+        TEST_EQUAL(withPoly.m_durationsSeconds[0], 0.0, ());
+        TEST(withPoly.m_legPolylines[0].empty(), ());
+        TEST_GREATER(withPoly.m_distancesMeters[1], 0.0, ());
+        TEST_GREATER_OR_EQUAL(withPoly.m_legPolylines[1].size(), 2, ());
+        TEST_GREATER(withPoly.m_distancesMeters[2], 0.0, ());
+        TEST_GREATER_OR_EQUAL(withPoly.m_legPolylines[2].size(), 2, ());
+        TEST_EQUAL(progressEvents.size(), 3, ());
+
+        auto const withoutPoly = CalculateRoadLegs(router, pairs, false);
+        TEST(withoutPoly.m_isComplete, ());
+        TEST_EQUAL(withoutPoly.Size(), 3, ());
+        TEST(withoutPoly.m_legPolylines.empty(), ());
+        TEST_ALMOST_EQUAL_ABS(withoutPoly.m_distancesMeters[1], withPoly.m_distancesMeters[1], 1e-6, ());
+    }
+
+    UNIT_TEST(CalculateRoadLegs_RespectsCancellation) {
+        ms::LatLon const berlin(52.5200, 13.4050);
+        ms::LatLon const munich(48.1351, 11.5820);
+        ms::LatLon const hamburg(53.5511, 9.9937);
+        std::vector<RoadLegPair> const pairs = {
+                {berlin, munich},
+                {munich, hamburg},
+                {hamburg, berlin}
+        };
+
+        RulerRouter router;
+        size_t calls = 0;
+        auto const result = CalculateRoadLegs(
+                router,
+                pairs,
+                false,
+                RouterDelegate(),
+                {},
+                [&calls]() { return calls++ >= 1; });
+
+        TEST(!result.m_isComplete, ());
+        TEST_EQUAL(result.m_status, RouterResultCode::Cancelled, ());
+        TEST_EQUAL(result.Size(), 1, ());
+    }
 }  // namespace distance_matrix_test

@@ -1683,6 +1683,169 @@ JNIEXPORT jdouble Java_app_organicmaps_sdk_Framework_nativeCalculateRoadPathDist
   return frm()->GetRoutingManager().CalculateRoadPathDistanceMeters(stops);
 }
 
+JNIEXPORT jobjectArray Java_app_organicmaps_sdk_Framework_nativeCalculateRoadLegs(
+    JNIEnv * env, jclass, jdoubleArray jFromLats, jdoubleArray jFromLons,
+    jdoubleArray jToLats, jdoubleArray jToLons, jboolean jIncludePolylines,
+    jobject jProgressListener, jobject jCancelChecker)
+{
+  if (!g_framework || !jFromLats || !jFromLons || !jToLats || !jToLons)
+    return nullptr;
+
+  jsize const pairCount = env->GetArrayLength(jFromLats);
+  if (env->GetArrayLength(jFromLons) != pairCount ||
+      env->GetArrayLength(jToLats) != pairCount ||
+      env->GetArrayLength(jToLons) != pairCount)
+    return nullptr;
+
+  std::vector<jdouble> fromLats(static_cast<size_t>(pairCount));
+  std::vector<jdouble> fromLons(static_cast<size_t>(pairCount));
+  std::vector<jdouble> toLats(static_cast<size_t>(pairCount));
+  std::vector<jdouble> toLons(static_cast<size_t>(pairCount));
+  if (pairCount > 0)
+  {
+    env->GetDoubleArrayRegion(jFromLats, 0, pairCount, fromLats.data());
+    env->GetDoubleArrayRegion(jFromLons, 0, pairCount, fromLons.data());
+    env->GetDoubleArrayRegion(jToLats, 0, pairCount, toLats.data());
+    env->GetDoubleArrayRegion(jToLons, 0, pairCount, toLons.data());
+  }
+
+  std::vector<routing::RoadLegPair> pairs;
+  pairs.reserve(static_cast<size_t>(pairCount));
+  for (jsize i = 0; i < pairCount; ++i)
+  {
+    size_t const idx = static_cast<size_t>(i);
+    pairs.push_back({ms::LatLon(fromLats[idx], fromLons[idx]), ms::LatLon(toLats[idx], toLons[idx])});
+  }
+
+  routing::DistanceMatrixProgressCallback progressCallback;
+  if (jProgressListener != nullptr)
+  {
+    jclass const listenerClass = env->FindClass("app/organicmaps/sdk/routing/DistanceMatrixProgressListener");
+    if (listenerClass != nullptr)
+    {
+      jmethodID const onProgressMethod = env->GetMethodID(listenerClass, "onProgress", "(II)V");
+      env->DeleteLocalRef(listenerClass);
+      if (onProgressMethod != nullptr)
+      {
+        progressCallback = [env, jProgressListener, onProgressMethod](size_t completedEntries, size_t totalEntries)
+        {
+          env->CallVoidMethod(jProgressListener, onProgressMethod,
+                              static_cast<jint>(completedEntries),
+                              static_cast<jint>(totalEntries));
+          if (env->ExceptionCheck())
+          {
+            env->ExceptionDescribe();
+            env->ExceptionClear();
+          }
+        };
+      }
+    }
+    else if (env->ExceptionCheck())
+    {
+      env->ExceptionDescribe();
+      env->ExceptionClear();
+    }
+  }
+
+  std::function<bool()> isCancelled;
+  if (jCancelChecker != nullptr)
+  {
+    jclass const cancelClass = env->FindClass("app/organicmaps/sdk/routing/RoadLegsCancelChecker");
+    if (cancelClass != nullptr)
+    {
+      jmethodID const isCanceledMethod = env->GetMethodID(cancelClass, "isCanceled", "()Z");
+      env->DeleteLocalRef(cancelClass);
+      if (isCanceledMethod != nullptr)
+      {
+        isCancelled = [env, jCancelChecker, isCanceledMethod]() -> bool
+        {
+          jboolean const canceled = env->CallBooleanMethod(jCancelChecker, isCanceledMethod);
+          if (env->ExceptionCheck())
+          {
+            env->ExceptionDescribe();
+            env->ExceptionClear();
+            return true;
+          }
+          return canceled != JNI_FALSE;
+        };
+      }
+    }
+    else if (env->ExceptionCheck())
+    {
+      env->ExceptionDescribe();
+      env->ExceptionClear();
+    }
+  }
+
+  bool const includePolylines = jIncludePolylines != JNI_FALSE;
+  auto const result = frm()->GetRoutingManager().CalculateRoadLegs(
+      pairs, includePolylines, progressCallback, isCancelled);
+
+  jclass const objectClass = env->FindClass("java/lang/Object");
+  jclass const doubleArrayClass = env->FindClass("[D");
+  jclass const booleanClass = env->FindClass("java/lang/Boolean");
+  if (!objectClass || !doubleArrayClass || !booleanClass)
+    return nullptr;
+
+  jmethodID const booleanValueOf = env->GetStaticMethodID(booleanClass, "valueOf", "(Z)Ljava/lang/Boolean;");
+
+  jsize const outCount = static_cast<jsize>(result.m_distancesMeters.size());
+  jdoubleArray const jDistances = env->NewDoubleArray(outCount);
+  jdoubleArray const jDurations = env->NewDoubleArray(outCount);
+  if (outCount > 0)
+  {
+    env->SetDoubleArrayRegion(jDistances, 0, outCount, result.m_distancesMeters.data());
+    env->SetDoubleArrayRegion(jDurations, 0, outCount, result.m_durationsSeconds.data());
+  }
+
+  jsize const polyCount = static_cast<jsize>(result.m_legPolylines.size());
+  jobjectArray const jLegLats = env->NewObjectArray(polyCount, doubleArrayClass, nullptr);
+  jobjectArray const jLegLons = env->NewObjectArray(polyCount, doubleArrayClass, nullptr);
+  for (jsize legIdx = 0; legIdx < polyCount; ++legIdx)
+  {
+    auto const & leg = result.m_legPolylines[static_cast<size_t>(legIdx)];
+    jsize const ptCount = static_cast<jsize>(leg.size());
+    jdoubleArray const jPtLats = env->NewDoubleArray(ptCount);
+    jdoubleArray const jPtLons = env->NewDoubleArray(ptCount);
+    if (ptCount > 0)
+    {
+      std::vector<jdouble> ptLats(static_cast<size_t>(ptCount));
+      std::vector<jdouble> ptLons(static_cast<size_t>(ptCount));
+      for (jsize ptIdx = 0; ptIdx < ptCount; ++ptIdx)
+      {
+        ptLats[static_cast<size_t>(ptIdx)] = leg[static_cast<size_t>(ptIdx)].m_lat;
+        ptLons[static_cast<size_t>(ptIdx)] = leg[static_cast<size_t>(ptIdx)].m_lon;
+      }
+      env->SetDoubleArrayRegion(jPtLats, 0, ptCount, ptLats.data());
+      env->SetDoubleArrayRegion(jPtLons, 0, ptCount, ptLons.data());
+    }
+    env->SetObjectArrayElement(jLegLats, legIdx, jPtLats);
+    env->SetObjectArrayElement(jLegLons, legIdx, jPtLons);
+    env->DeleteLocalRef(jPtLats);
+    env->DeleteLocalRef(jPtLons);
+  }
+
+  jobject const jIsComplete =
+      env->CallStaticObjectMethod(booleanClass, booleanValueOf, static_cast<jboolean>(result.m_isComplete));
+  jobjectArray const jRetArray = env->NewObjectArray(5, objectClass, nullptr);
+  env->SetObjectArrayElement(jRetArray, 0, jDistances);
+  env->SetObjectArrayElement(jRetArray, 1, jDurations);
+  env->SetObjectArrayElement(jRetArray, 2, jLegLats);
+  env->SetObjectArrayElement(jRetArray, 3, jLegLons);
+  env->SetObjectArrayElement(jRetArray, 4, jIsComplete);
+
+  env->DeleteLocalRef(jDistances);
+  env->DeleteLocalRef(jDurations);
+  env->DeleteLocalRef(jLegLats);
+  env->DeleteLocalRef(jLegLons);
+  env->DeleteLocalRef(jIsComplete);
+  env->DeleteLocalRef(objectClass);
+  env->DeleteLocalRef(doubleArrayClass);
+  env->DeleteLocalRef(booleanClass);
+
+  return jRetArray;
+}
+
 namespace
 {
 void ClearCustomPinMarks(BookmarkManager & bmManager, BookmarkManager::EditSession & editSession)

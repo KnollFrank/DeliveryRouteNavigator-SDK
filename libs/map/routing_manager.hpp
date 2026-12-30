@@ -287,6 +287,11 @@ public:
       routing::DistanceMatrixProgressCallback const & progressCallback = {});
   routing::RoadPathResult CalculateRoadPath(std::vector<ms::LatLon> const & stops);
   double CalculateRoadPathDistanceMeters(std::vector<ms::LatLon> const & stops);
+  routing::RoadLegsResult CalculateRoadLegs(
+      std::vector<routing::RoadLegPair> const & pairs,
+      bool includePolylines,
+      routing::DistanceMatrixProgressCallback const & progressCallback = {},
+      std::function<bool()> const & isCancelled = {});
   // @return generated turns on the route.
   std::vector<routing::turns::TurnItem> GetTurnsOnRouteForTests() const
   {

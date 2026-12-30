@@ -31,6 +31,8 @@ import app.organicmaps.sdk.routing.DistanceMatrixResult;
 import app.organicmaps.sdk.routing.FollowTrackResult;
 import app.organicmaps.sdk.routing.FollowedTrackInfo;
 import app.organicmaps.sdk.routing.JunctionInfo;
+import app.organicmaps.sdk.routing.RoadLegsCancelChecker;
+import app.organicmaps.sdk.routing.RoadLegsResult;
 import app.organicmaps.sdk.routing.RoadPathResult;
 import app.organicmaps.sdk.routing.RouteMarkData;
 import app.organicmaps.sdk.routing.RouteMarkType;
@@ -498,6 +500,109 @@ public class Framework
       lons[i] = stops[i].lon();
     }
     return nativeCalculateRoadPathDistanceMeters(lats, lons);
+  }
+
+  @Nullable
+  public static native Object[] nativeCalculateRoadLegs(
+      @NonNull double[] fromLats,
+      @NonNull double[] fromLons,
+      @NonNull double[] toLats,
+      @NonNull double[] toLons,
+      boolean includePolylines,
+      @Nullable DistanceMatrixProgressListener progressListener,
+      @Nullable RoadLegsCancelChecker cancelChecker);
+
+  /**
+   * Calculates offline road distances, durations, and optional polylines for an arbitrary batch of
+   * directed coordinate pairs ({@code fromStops[i] -> toStops[i]}) while reusing a single native router
+   * instance and without mutating active routing state.
+   */
+  @Nullable
+  public static RoadLegsResult calculateRoadLegs(
+      @NonNull LatLon[] fromStops,
+      @NonNull LatLon[] toStops,
+      boolean includePolylines)
+  {
+    return calculateRoadLegs(fromStops, toStops, includePolylines, null, null);
+  }
+
+  /**
+   * Calculates offline road distances, durations, and optional polylines for an arbitrary batch of
+   * directed coordinate pairs ({@code fromStops[i] -> toStops[i]}) while reusing a single native router
+   * instance and without mutating active routing state.
+   *
+   * @param fromStops        Origin coordinates.
+   * @param toStops          Destination coordinates (must have the same length as {@code fromStops}).
+   * @param includePolylines Whether to return per-leg road polylines in {@link RoadLegsResult#legPolylines}.
+   * @param progressListener Optional listener notified asynchronously after each calculated leg.
+   * @param cancelChecker    Optional callback polled natively before each leg to abort early.
+   * @return {@link RoadLegsResult}, or {@code null} if the native framework is unavailable.
+   */
+  @Nullable
+  public static RoadLegsResult calculateRoadLegs(
+      @NonNull LatLon[] fromStops,
+      @NonNull LatLon[] toStops,
+      boolean includePolylines,
+      @Nullable DistanceMatrixProgressListener progressListener,
+      @Nullable RoadLegsCancelChecker cancelChecker)
+  {
+    if (fromStops.length != toStops.length)
+      throw new IllegalArgumentException(
+          "fromStops.length (" + fromStops.length + ") != toStops.length (" + toStops.length + ")");
+    final int pairCount = fromStops.length;
+    if (pairCount == 0)
+      return new RoadLegsResult(new double[0], new double[0], Collections.emptyList(), true);
+
+    final double[] fromLats = new double[pairCount];
+    final double[] fromLons = new double[pairCount];
+    final double[] toLats = new double[pairCount];
+    final double[] toLons = new double[pairCount];
+    for (int i = 0; i < pairCount; i++)
+    {
+      fromLats[i] = fromStops[i].lat();
+      fromLons[i] = fromStops[i].lon();
+      toLats[i] = toStops[i].lat();
+      toLons[i] = toStops[i].lon();
+    }
+
+    final DistanceMatrixProgressListener nonBlockingListener = progressListener == null
+        ? null
+        : (completedEntries, totalEntries) -> sDistanceMatrixProgressExecutor.execute(
+            () -> progressListener.onProgress(completedEntries, totalEntries));
+
+    final Object[] raw = nativeCalculateRoadLegs(
+        fromLats, fromLons, toLats, toLons, includePolylines, nonBlockingListener, cancelChecker);
+    if (raw == null || raw.length < 5)
+      return null;
+
+    final double[] distances = (double[]) raw[0];
+    final double[] durations = (double[]) raw[1];
+    final double[][] legLats = (double[][]) raw[2];
+    final double[][] legLons = (double[][]) raw[3];
+    final boolean isComplete = (Boolean) raw[4];
+
+    final List<List<LatLon>> legs;
+    if (includePolylines && legLats != null && legLons != null)
+    {
+      final int legCount = Math.min(legLats.length, legLons.length);
+      legs = new ArrayList<>(legCount);
+      for (int legIdx = 0; legIdx < legCount; legIdx++)
+      {
+        final double[] ptLats = legLats[legIdx];
+        final double[] ptLons = legLons[legIdx];
+        final int ptCount = Math.min(ptLats.length, ptLons.length);
+        final List<LatLon> legPoints = new ArrayList<>(ptCount);
+        for (int ptIdx = 0; ptIdx < ptCount; ptIdx++)
+          legPoints.add(new LatLon(ptLats[ptIdx], ptLons[ptIdx]));
+        legs.add(legPoints);
+      }
+    }
+    else
+    {
+      legs = Collections.emptyList();
+    }
+
+    return new RoadLegsResult(distances, durations, legs, isComplete);
   }
 
   @UiThread

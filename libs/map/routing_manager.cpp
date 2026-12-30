@@ -653,6 +653,39 @@ double RoutingManager::CalculateRoadPathDistanceMeters(std::vector<ms::LatLon> c
   return result.m_isComplete ? result.m_totalDistanceMeters : -1.0;
 }
 
+routing::RoadLegsResult RoutingManager::CalculateRoadLegs(
+    std::vector<routing::RoadLegPair> const & pairs,
+    bool includePolylines,
+    routing::DistanceMatrixProgressCallback const & progressCallback,
+    std::function<bool()> const & isCancelled)
+{
+  routing::RoadLegsResult result;
+  if (pairs.empty())
+  {
+    result.m_isComplete = true;
+    result.m_status = routing::RouterResultCode::NoError;
+    return result;
+  }
+  if (!m_numMwmIDs)
+  {
+    result.m_isComplete = false;
+    result.m_status = routing::RouterResultCode::RouteNotFound;
+    return result;
+  }
+
+  RouterType const routerType = m_currentRouterType == RouterType::Count ? RouterType::Vehicle : m_currentRouterType;
+  auto router = CreateRouter(routerType);
+  if (!router)
+  {
+    result.m_isComplete = false;
+    result.m_status = routing::RouterResultCode::RouteNotFound;
+    return result;
+  }
+
+  return routing::CalculateRoadLegs(*router, pairs, includePolylines, routing::RouterDelegate(), progressCallback,
+                                    isCancelled);
+}
+
 void RoutingManager::SetRouterImpl(RouterType type)
 {
   // Ruler has no road profile and uses Transit session settings.
