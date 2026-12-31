@@ -1156,6 +1156,11 @@ JNIEXPORT jint Java_app_organicmaps_sdk_Framework_nativeGetDrawScale(JNIEnv * en
   return static_cast<jint>(frm()->GetDrawScale());
 }
 
+JNIEXPORT jdouble Java_app_organicmaps_sdk_Framework_nativeGetMapAngle(JNIEnv * env, jclass)
+{
+  return static_cast<jdouble>(frm()->GetMapAngle());
+}
+
 JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativePokeSearchInViewport(JNIEnv * env, jclass)
 {
   frm()->GetSearchAPI().PokeSearchInViewport();

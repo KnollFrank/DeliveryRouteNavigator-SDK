@@ -305,7 +305,11 @@ void Framework::OnViewportChanged(ScreenBase const & screen)
   auto const isSameViewport =
       m2::IsEqual(screen.ClipRect(), m_currentModelView.ClipRect(), kMwmPointAccuracy, kMwmPointAccuracy);
   if (isSameViewport)
+  {
+    if (!AlmostEqualAbs(screen.GetAngle(), m_currentModelView.GetAngle(), 1e-5))
+      m_currentModelView = screen;
     return;
+  }
 
   m_currentModelView = screen;
 
@@ -1468,6 +1472,11 @@ void Framework::MakeFrameActive()
 int Framework::GetDrawScale() const
 {
   return m_drapeEngine ? df::GetStyleZoom(m_currentModelView) : 0;
+}
+
+double Framework::GetMapAngle() const
+{
+  return m_drapeEngine ? m_currentModelView.GetAngle() : 0.0;
 }
 
 void Framework::RunFirstLaunchAnimation()

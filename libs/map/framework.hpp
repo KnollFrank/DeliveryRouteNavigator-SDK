@@ -641,6 +641,8 @@ public:
 
   int GetDrawScale() const;
 
+  double GetMapAngle() const;
+
   void RunFirstLaunchAnimation();
 
   /// Set correct viewport, parse API, show balloon.

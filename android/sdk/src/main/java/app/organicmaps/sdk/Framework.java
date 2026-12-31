@@ -129,6 +129,11 @@ public class Framework
 
   public static native int nativeGetDrawScale();
 
+  /**
+   * Returns the current map rotation angle in radians ({@code 0.0} for North-up).
+   */
+  public static native double nativeGetMapAngle();
+
   public static native void nativePokeSearchInViewport();
 
   @Size(2)
